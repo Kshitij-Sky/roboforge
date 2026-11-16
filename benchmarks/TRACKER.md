@@ -174,6 +174,9 @@ with 7.8% / 1.6% falls at 0.5 / 1.0 m/s. The gap is real, not a reset artifact.
 
 New lead: the B2-W URDF's **wheel collision is a mesh** (`FL_foot.dae`), not a cylinder, so each
 engine builds its own approximation of the wheel. G2.3 should test this first.
+Detail found 2026-11-16: Isaac Lab's URDF converter turns mesh collisions into a **convex hull**
+by default (`UrdfConverterCfg.collision_type = "Convex Hull"`), so the simulated wheel is a
+polygon, not a circle. Our own robots override wheel collision with a cylinder (P1.3).
 
 *Earlier B5 table (random-flip resets), kept for the record:*
 

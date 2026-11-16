@@ -5,23 +5,25 @@ linked sub-trackers. **Update protocol:** when you finish a task, tick it in its
 update its row in the status board here and add a line to the Done log. All three go in the
 same commit.
 
-**Last updated:** 2026-11-12
+**Last updated:** 2026-11-16
 
 ---
 
 ## Snapshot
 
-**Where we are:** the training stack runs on the laptop.
+**Where we are:** the training stack and experiment tools run on the laptop; the robot
+description pipeline (P1) has started.
 - Isaac Lab 3.0.0 + robot_lab 3.0.0 are pinned as submodules; both physics engines train
   Windows-native.
-- Benchmarks:
+- Benchmarks (our own 52-min, 1 500-iteration B2-W run; robot_lab ships no checkpoints):
   - Flat ground trains at 49k steps/s sustained, rough at ~26k (4096 envs, ≤ 3.2 GB VRAM).
     Heat is the limit (87 °C, −12%).
-  - A default robot_lab B2-W policy stops falling within ~2 minutes of training, but after
-    52 min it **tops out at 1.8 m/s**, against the real machine's rated 4.17 m/s.
-  - It **does not transfer from Newton to PhysX** (stays up, barely drives; ordering ruled out).
-- A PhysX-trained baseline is running to see which engine learns to drive at all.
-- Wheel-contact equivalence (G2.3) is now the most important open question for sim-to-real.
+  - Forward speed tracks to the real rated 4.17 m/s in sim. *Correction: the earlier "tops out
+    at 1.8 m/s" was a reset artifact, retracted 2026-11-13.* Turning in place was not learned.
+  - On PhysX the same policy drives at ~20–25% of the command. Lead: the wheel collision is a
+    mesh that the converter turns into a convex hull (G2.3).
+- PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
+- P1: motor catalog done (P1.1). Next is the robot package schema and `rf check` (P1.2).
 
 **Next actions**
 
@@ -32,6 +34,8 @@ same commit.
 | 3 | Sky | Add what you have seen real B2-W / Go2-W do to `benchmarks/reference_robots.yaml` → `observed_by_sky` (`[OBS]`) | [benchmarks](benchmarks/TRACKER.md) |
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
+| 6 | Sky | Review the motor catalog: `uv run rf motors --robot v1_wheeled_quad`; add motors you are considering | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
+| 7 | Claude | P1.2 robot package schema + `rf check`, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 
 ## Status board
 
@@ -42,7 +46,7 @@ same commit.
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
 | E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare | 🟨 implemented; native-viewer panel awaiting Sky's check | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
-| P1 | Robot description pipeline: parametric ✅ · SolidWorks ⬜ · MJCF→USD ⬜ | 🟨 | G1.1 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
+| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ⬜ · `rf build` ⬜ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
 | P3 | Actuator + sensor models (incl. thermal) | ⬜ | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | ⬜ | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
@@ -75,8 +79,9 @@ Closed: N1/N2 (fresh public repo `Kshitij-Sky/roboforge`), N3 (long paths enable
 | Fair cross-robot benchmarking, multi-seed analysis | **quadrrl** (Isaac Lab 2.3.2) | 🟨 needs port to 3.0 | Port the idea in P5 |
 | Robot contract, parametric model, provenance enforcement | ours | ✅ M0 done | — |
 | Training/hardware benchmark, capability-vs-real eval, experiment/run management, native-viewer playback | ours (`bench_training.py`, `rf`) | ✅ first version | Extend in B4/B5 |
-| SolidWorks → MJCF importer + CAD conventions | — | ❌ | P1 |
-| MJCF → USD with round-trip proof | Isaac Lab converter, no verification | 🟨 | P1/P2 |
+| Motor catalog → Isaac Lab actuator cfgs (incl. robot_lab presets) | ours (`robots/motors.yaml`, `model/actuation.py`) | ✅ | — |
+| SolidWorks/parametric URDF + sidecar → `ArticulationCfg`, generic task, MJCF for MuJoCo tools | Isaac Lab URDF→USD converter | 🟨 | P1.2–P1.6 |
+| Converted-model inspector (motors, readiness, sensors) | Newton GL viewer (collision/CoM/inertia/joint toggles) | 🟨 | P1.4 |
 | Actuator thermal model, randomized delay, driver PD at real rate | Isaac Lab DCMotor (clamp only) | 🟨 | P3 |
 | IMU / encoder / depth noise models | Isaac Lab additive noise only | 🟨 | P3/P6 |
 | Golden obs-parity tests, sim-in-the-loop at MBD-grade dt | — | ❌ | P7 |
@@ -102,6 +107,20 @@ change is merged only if it wins on the benchmark protocol.
 ## Decisions
 
 Dated, newest first. A decided entry is never edited; it is superseded by a new one.
+
+- **D-014 (2026-11-16)** *Supersedes D-002's "canonical MJCF".* Isaac Lab always simulates
+  USD, which it converts from a URDF at launch. robot_lab trains every robot from URDF, with
+  actuators in Python `ArticulationCfg`s; no Isaac Lab or robot_lab task uses `MjcfFileCfg`.
+  So training uses the URDF path, and MJCF becomes an output for MuJoCo tools (viewer, MBD,
+  sim-to-sim). D-002 was wrong for training.
+  - **Mass properties** come from SolidWorks (or the parametric spec before CAD).
+  - **The sidecar `robot.yaml`** owns actuators, collision overrides, contact and sensors.
+  - **Experiments** own sensor on/off and rewards.
+  - **Motors** come from one shared catalog, `robots/motors.yaml`: physical motors from
+    which limits are derived, plus robot_lab presets tagged `[CFG]`.
+  - **Viewer:** `rf inspect` on the converted model in the Newton GL viewer. URDF-Forge is
+    used for geometry and mate edits only.
+  - Plan and gates: [robots/](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014).
 
 - **D-013 (2026-11-13)** *Supersedes D-012's viewer choice.* Policies are watched in
   **Newton's native GL viewer** (`--viz newton_gl`) with a RoboForge ImGui side panel. The
@@ -188,6 +207,16 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-11-16** P1 redesigned (D-014) and P1.1 done.
+  - Studied robot_lab's four layers: URDF, converter settings, `ArticulationCfg`, and
+    per-robot task config.
+  - `robots/motors.yaml` + `model/motors.py` + `model/actuation.py` + `rf motors`.
+  - robot_lab's actuator configs are rebuilt from our presets, field for field, for 7 robots
+    plus G1 legs.
+  - Tests 26/26.
+  - **Correction:** the Snapshot still said "tops out at 1.8 m/s" after that number was
+    retracted on 2026-11-13; fixed.
 
 - **2026-11-13** `rf play --terrain flat|rough|slope_up|slope_down|stairs_up|stairs_down|boxes|mixed
   --difficulty 0..1` (`src/roboforge/terrains.py`). Headless check: robots spawn upright on each

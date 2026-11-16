@@ -1,0 +1,209 @@
+# =============================================================================
+#  Motor catalog: shared by every robot in robots/<name>/robot.yaml.
+#
+#  A joint picks ONE of:
+#    {motor: <name>, transmission: <ratio>, model: dc_motor|implicit, gains: ...}
+#        a physical motor below; joint limits, armature and friction are DERIVED from it.
+#    {preset: <name>}
+#        a ready-made joint actuator copied from a vendor / robot_lab config (sim settings,
+#        not a datasheet). Only for robots whose link masses come from their own URDF, since
+#        a preset carries no motor mass.
+#
+#  How these map to Isaac Lab fields: src/roboforge/model/actuation.py (module docstring).
+#
+#  Every number carries a provenance tag; an untagged number fails the tests:
+#    [U] Unitree-published  [DR] Deep Robotics  [3P] third-party datasheet/source
+#    [URDF] robot description  [EST] our estimate  [WB] earlier design workbench
+#    [MEAS] measured on our own bench  [CFG] read from an upstream sim config
+#  A blank value (`field:` with nothing after it) means "not known yet". The model check
+#  reports it; nothing silently falls back to a default.
+# =============================================================================
+
+# --- Physical motors ---------------------------------------------------------
+# Values at the motor's own output shaft (after its built-in gearbox).
+#   tau_peak      N.m   peak torque (current-limited); DCMotor saturation torque
+#   tau_cont      N.m   continuous torque. Peak is not continuous: assume 55-60% of peak for an
+#                       air-cooled inner rotor until measured. Isaac Lab has no field for it;
+#                       the model check and the stand-hold test use it.
+#   vel_max       rad/s no-load output speed at vel_max_at_v; DCMotor torque reaches 0 here
+#   vel_max_at_v  V     bus voltage vel_max was quoted at (blank = unknown, no voltage scaling)
+#   gear_ratio    -     built-in reduction N; armature = (transmission * N)^2 * rotor_inertia
+#   rotor_inertia kg.m2 rotor inertia J_rotor
+#   mass          kg    whole motor
+#   eta_fwd       -     forward gearbox efficiency
+#   km2           W^-1.N2.m2  motor constant squared, Kt^2/(1.5 R_phase); copper loss = tau_rotor^2/km2
+#   v_max         V     absolute maximum bus voltage
+motors:
+  robstride_04:
+    tau_peak: 120.0        # [3P] RobStride 04 datasheet
+    tau_cont: 40.0         # [3P] datasheet rated (33% of peak)
+    vel_max: 20.9          # [3P] 200 rpm; datasheet does not say no-load vs rated (open item)
+    vel_max_at_v: 48.0     # [3P] datasheet quote voltage
+    gear_ratio: 9.0        # [3P]
+    rotor_inertia: 4.5e-4  # [EST] scaled from RobStride 03 by rotor size; J_rotor unpublished
+    mass: 1.420            # [3P]
+    eta_fwd: 0.94          # [EST] single-stage planetary
+    km2: 0.227             # [3P] Kt^2/(1.5*R_phase) from datasheet Kt 2.1 Nm/Arms, R_line 0.16 ohm
+    v_max: 60.0            # [3P] absolute max bus voltage (14S charged = 58.8 V)
+  qdd_s100_300:
+    tau_peak: 300.0        # [3P] supplier datasheet, 100 Arms for > 3 s
+    tau_cont: 60.0         # [3P] supplier natural-cooling continuous (20% of peak)
+    vel_max: 11.1          # [3P] 106 rpm at the output
+    vel_max_at_v:          # quote voltage not stated in the datasheet
+    gear_ratio: 18.0       # [3P]
+    rotor_inertia: 5.0e-4  # [EST] outer-rotor, RS04 class
+    mass: 1.675            # [3P]
+    eta_fwd: 0.90          # [EST] two-stage planetary
+    km2: 0.23              # [EST] three converging estimates (rated point, mass fit, same topology as RS04)
+    v_max: 72.0            # [3P] 12-72 V supply range
+  wheel_hub:
+    tau_peak: 25.0         # [WB] at the wheel
+    tau_cont: 9.0          # [EST] 35% of peak
+    vel_max: 63.0          # [WB] ~6.3 m/s on a 0.100 m wheel
+    vel_max_at_v:          # placeholder motor, not selected
+    gear_ratio: 5.0        # [EST]
+    rotor_inertia: 1.0e-4  # [EST]
+    mass: 0.65             # [3P] anchored to A2-W whole-wheel mass 0.98 kg minus tyre
+    eta_fwd: 0.94          # [EST]
+    km2: 0.05              # [EST] placeholder
+    v_max: 60.0            # [EST]
+
+# --- Joint actuator presets ----------------------------------------------------
+# Copied field-for-field from robot_lab v3.0.0 (third_party/robot_lab, Apache-2.0),
+# source/robot_lab/robot_lab/assets/{unitree,deeprobotics}.py. These are robot_lab's SIM
+# settings (tuned gains, limits), not vendor datasheets: tagged [CFG], never [U]/[DR]/[3P].
+# Field names are Isaac Lab ActuatorBaseCfg / DCMotorCfg names. An absent field = None =
+# "take it from the USD joint" (i.e. the URDF), exactly as in robot_lab.
+# `gains: {natural_freq_hz, damping_ratio}` = robot_lab's G1 rule:
+#   stiffness = armature * w^2, damping = 2 * zeta * armature * w, w = 2*pi*f.
+presets:
+  # Unitree B2 / B2-W: hip and thigh share one motor class, calf another.
+  unitree_b2_hip:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG] robot_lab: solver clamp off, the DC model clips
+    actuator_effort_limit: 200.0     # [CFG] robot_lab UNITREE_B2(W)_CFG
+    saturation_effort: 200.0         # [CFG]
+    actuator_velocity_limit: 23.0    # [CFG]
+    stiffness: 160.0                 # [CFG]
+    damping: 5.0                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_b2_thigh:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 200.0     # [CFG]
+    saturation_effort: 200.0         # [CFG]
+    actuator_velocity_limit: 23.0    # [CFG]
+    stiffness: 160.0                 # [CFG]
+    damping: 5.0                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_b2_calf:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 320.0     # [CFG]
+    saturation_effort: 320.0         # [CFG]
+    actuator_velocity_limit: 14.0    # [CFG]
+    stiffness: 160.0                 # [CFG]
+    damping: 5.0                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_b2w_wheel:
+    model: implicit
+    joint_effort_limit: 20.0         # [CFG] robot_lab UNITREE_B2W_CFG
+    joint_velocity_limit: 50.0       # [CFG]
+    stiffness: 0.0                   # [CFG] velocity-controlled wheel
+    damping: 1.0                     # [CFG]
+    friction: 0.0                    # [CFG]
+  # Unitree Go2 / Go2-W: one motor class on every leg joint.
+  unitree_go2_leg:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 23.5      # [CFG] robot_lab UNITREE_GO2_CFG
+    saturation_effort: 23.5          # [CFG]
+    actuator_velocity_limit: 30.0    # [CFG]
+    stiffness: 25.0                  # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_go2w_leg:
+    model: implicit
+    joint_effort_limit: 23.5         # [CFG] robot_lab UNITREE_GO2W_CFG
+    joint_velocity_limit: 30.0       # [CFG]
+    stiffness: 25.0                  # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_go2w_wheel:
+    model: implicit
+    joint_effort_limit: 23.5         # [CFG]
+    joint_velocity_limit: 30.0       # [CFG]
+    stiffness: 0.0                   # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]
+  unitree_a1_leg:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 33.5      # [CFG] robot_lab UNITREE_A1_CFG
+    saturation_effort: 33.5          # [CFG]
+    actuator_velocity_limit: 21.0    # [CFG]
+    stiffness: 20.0                  # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]
+  # Unitree G1 motor classes (humanoid, P9). Armature per motor; gains by the 10 Hz rule.
+  unitree_g1_7520_14:
+    model: implicit
+    joint_effort_limit: 88.0         # [CFG] robot_lab UNITREE_G1_29DOF_CFG (hip pitch/yaw)
+    joint_velocity_limit: 32.0       # [CFG]
+    armature: 0.010177520            # [CFG] robot_lab ARMATURE_7520_14
+    gains: {natural_freq_hz: 10.0, damping_ratio: 2.0}   # [CFG] robot_lab G1 rule
+  unitree_g1_7520_22:
+    model: implicit
+    joint_effort_limit: 139.0        # [CFG] (hip roll, knee)
+    joint_velocity_limit: 20.0       # [CFG]
+    armature: 0.025101925            # [CFG] robot_lab ARMATURE_7520_22
+    gains: {natural_freq_hz: 10.0, damping_ratio: 2.0}   # [CFG]
+  unitree_g1_5020:
+    model: implicit
+    joint_effort_limit: 25.0         # [CFG] (shoulder, elbow, wrist roll)
+    joint_velocity_limit: 37.0       # [CFG]
+    armature: 0.003609725            # [CFG] robot_lab ARMATURE_5020
+    gains: {natural_freq_hz: 10.0, damping_ratio: 2.0}   # [CFG]
+  unitree_g1_4010:
+    model: implicit
+    joint_effort_limit: 5.0          # [CFG] (wrist pitch/yaw)
+    joint_velocity_limit: 22.0       # [CFG]
+    armature: 0.00425                # [CFG] robot_lab ARMATURE_4010
+    gains: {natural_freq_hz: 10.0, damping_ratio: 2.0}   # [CFG]
+  # Deep Robotics (robot_lab deeprobotics.py)
+  deeprobotics_m20_leg:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 76.4      # [CFG] robot_lab DEEPROBOTICS_M20_CFG
+    saturation_effort: 76.4          # [CFG]
+    actuator_velocity_limit: 22.4    # [CFG]
+    stiffness: 80.0                  # [CFG]
+    damping: 2.0                     # [CFG]
+    friction: 0.0                    # [CFG]
+  deeprobotics_m20_wheel:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 21.6      # [CFG]
+    saturation_effort: 21.6          # [CFG]
+    actuator_velocity_limit: 79.3    # [CFG]
+    stiffness: 0.0                   # [CFG]
+    damping: 0.6                     # [CFG]
+    friction: 0.0                    # [CFG]
+  deeprobotics_lite3_hip:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 24.0      # [CFG] robot_lab DEEPROBOTICS_LITE3_CFG
+    saturation_effort: 24.0          # [CFG]
+    actuator_velocity_limit: 26.2    # [CFG]
+    stiffness: 30.0                  # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]
+  deeprobotics_lite3_knee:
+    model: dc_motor
+    joint_effort_limit: 1.0e9        # [CFG]
+    actuator_effort_limit: 36.0      # [CFG]
+    saturation_effort: 36.0          # [CFG]
+    actuator_velocity_limit: 17.3    # [CFG]
+    stiffness: 30.0                  # [CFG]
+    damping: 0.5                     # [CFG]
+    friction: 0.0                    # [CFG]

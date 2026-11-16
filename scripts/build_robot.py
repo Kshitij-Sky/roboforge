@@ -1,4 +1,4 @@
-"""Build a robot's canonical MJCF from its spec and run the contract check.
+"""Build a robot's MJCF from its spec and run the contract check.
 
     python scripts/build_robot.py v1_wheeled_quad            # -> robots/v1_wheeled_quad/build/
     python scripts/build_robot.py v1_wheeled_quad --view     # also open the MuJoCo viewer (stand pose)

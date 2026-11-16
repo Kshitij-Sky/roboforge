@@ -4,11 +4,12 @@ This is model source A (parametric). It has no Isaac Lab dependency: numpy, PyYA
 standard library only, so it runs in any environment.
 
 Resolution contract: derived quantities (joint limits, armature, friction) are computed
-here from the motor library, never written by hand into the YAML. A value that cannot be
+here from the motor catalog, never written by hand into the YAML. A value that cannot be
 resolved raises; nothing silently falls back to a default.
 
 Ported from the earlier parametric MBD pipeline (rough work, 2026-07/11) and cleaned up:
-contract joint names, linkage/variant machinery removed, motor data folded into the spec.
+contract joint names, linkage/variant machinery removed. Motors come from the shared
+catalog robots/motors.yaml (``roboforge.model.motors``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+from roboforge.model.motors import ACTUATOR_MODELS, Motor, load_catalog, motor_from_dict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ROBOTS_DIR = REPO_ROOT / "robots"
@@ -42,27 +45,6 @@ class Geometry:
 
 
 @dataclass(frozen=True)
-class Motor:
-    """One motor-library entry. Torques and speeds are at the motor's own output shaft."""
-
-    name: str
-    tau_peak: float
-    tau_cont: float
-    gear_ratio: float
-    rotor_inertia: float
-    mass: float
-    vel_max: float
-    eta_fwd: float
-    km2: float
-    v_max: float
-
-    def copper_loss(self, tau_out: float) -> float:
-        """Copper loss (W) to hold ``tau_out`` at the output: P = (tau_out / (N*eta))^2 / km2."""
-        tau_rotor = tau_out / (self.gear_ratio * self.eta_fwd)
-        return tau_rotor * tau_rotor / self.km2
-
-
-@dataclass(frozen=True)
 class JointActuator:
     """A resolved joint actuator. All fields are joint-level (after any transmission)."""
 
@@ -75,6 +57,8 @@ class JointActuator:
     armature: float
     damping: float
     frictionloss: float
+    model: str = "dc_motor"
+    gains: dict | None = None
 
 
 @dataclass
@@ -102,10 +86,23 @@ def frictionloss_estimate(m: Motor, transmission: float = 1.0) -> float:
     return (0.09 + 0.04 * tau_rotor) * (m.gear_ratio / 6.0) * (m.mass / 0.48) * transmission
 
 
+_PARAMETRIC_NEEDS = ("tau_peak", "tau_cont", "vel_max", "gear_ratio", "rotor_inertia", "mass", "eta_fwd")
+
+
 def resolve_actuator(joint: str, cfg: dict, motors: dict[str, Motor], damping: float) -> JointActuator:
+    if "preset" in cfg:
+        raise ValueError(
+            f"joint '{joint}': presets carry no motor mass, so a parametric spec cannot use one "
+            f"(preset '{cfg['preset']}'). Use a physical motor from robots/motors.yaml."
+        )
     if cfg.get("motor") not in motors:
-        raise ValueError(f"joint '{joint}': motor '{cfg.get('motor')}' not in the motor library {list(motors)}")
+        raise ValueError(f"joint '{joint}': motor '{cfg.get('motor')}' not in the motor catalog {sorted(motors)}")
     m = motors[cfg["motor"]]
+    if miss := m.missing(*_PARAMETRIC_NEEDS):
+        raise ValueError(f"joint '{joint}': motor '{m.name}' is missing {miss}, needed by the parametric model")
+    model = cfg.get("model", "dc_motor")
+    if model not in ACTUATOR_MODELS:
+        raise ValueError(f"joint '{joint}': model must be one of {ACTUATOR_MODELS}, got {model!r}")
     n = float(cfg.get("transmission", 1.0))
     return JointActuator(
         joint=joint,
@@ -117,7 +114,20 @@ def resolve_actuator(joint: str, cfg: dict, motors: dict[str, Motor], damping: f
         armature=(n * m.gear_ratio) ** 2 * m.rotor_inertia,
         damping=damping,
         frictionloss=frictionloss_estimate(m, n),
+        model=model,
+        gains=cfg.get("gains"),
     )
+
+
+def motor_library(local: dict | None = None) -> dict[str, Motor]:
+    """The shared catalog's physical motors plus any robot-local ``motors:`` (no name may be in both)."""
+    motors = dict(load_catalog().motors)
+
+    for k, v in (local or {}).items():
+        if k in motors:
+            raise ValueError(f"motor '{k}' is defined both in robots/motors.yaml and in the robot spec")
+        motors[k] = motor_from_dict(k, v or {})
+    return motors
 
 
 def spec_path(name_or_path: str | Path) -> Path:
@@ -136,7 +146,7 @@ def load(name_or_path: str | Path = "v1_wheeled_quad") -> RobotSpec:
     if fidelity not in FIDELITY_LEVELS:
         raise ValueError(f"meta.fidelity must be one of {FIDELITY_LEVELS}, got {fidelity!r}")
 
-    motors = {k: Motor(name=k, **v) for k, v in d["motors"].items()}
+    motors = motor_library(d.get("motors"))
     missing = [j for j in LEG_JOINTS if j not in d["actuators"]]
     if missing:
         raise ValueError(f"actuators missing for joints {missing}")

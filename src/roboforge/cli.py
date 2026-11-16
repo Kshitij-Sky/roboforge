@@ -207,6 +207,33 @@ def cmd_adopt(a) -> int:
     return 0
 
 
+def cmd_motors(a) -> int:
+    from .model import actuation, motors, spec
+
+    cat = motors.load_catalog()
+    blank = lambda v: "-" if v is None else f"{v:g}"  # noqa: E731
+    print(f"physical motors ({cat.path.name}) - values at the motor output shaft")
+    print(f"  {'name':<16}{'peak':>7}{'cont':>7}{'vel':>7}{'@V':>6}{'N':>6}{'J_rotor':>9}{'kg':>7}")
+    for m in cat.motors.values():
+        print(f"  {m.name:<16}{blank(m.tau_peak):>7}{blank(m.tau_cont):>7}{blank(m.vel_max):>7}"
+              f"{blank(m.vel_max_at_v):>6}{blank(m.gear_ratio):>6}{blank(m.rotor_inertia):>9}{blank(m.mass):>7}")
+    print("presets (robot_lab sim settings, joint level)")
+    for p in cat.presets.values():
+        eff = p.params.get("saturation_effort", p.params.get("joint_effort_limit"))
+        vel = p.params.get("actuator_velocity_limit", p.params.get("joint_velocity_limit"))
+        print(f"  {p.name:<26}{p.model:<10} effort {blank(eff):>6}  vel {blank(vel):>6}")
+    if a.robot:
+        s = spec.load(a.robot)
+        print(f"\n{s.name}: Isaac Lab actuator fields (bus {s.power.get('v_bus_nominal')} V)")
+        for j, st in actuation.from_spec(s).items():
+            fields = ", ".join(f"{k}={v:.4g}" for k, v in st.params.items() if k != "joint_effort_limit")
+            print(f"  {j:<6} {st.model:<9} {st.source:<22} {fields}")
+            print(f"         tau_cont {blank(st.tau_cont)} (not an Isaac Lab field)"
+                  + (f" | missing: {', '.join(st.missing)}" if st.missing else "")
+                  + (f" | {'; '.join(st.notes)}" if st.notes else ""))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="rf", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -230,6 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("adopt"); p.add_argument("run_dir"); p.add_argument("--experiment", required=True)
     p.add_argument("--physics", default="newton_mjwarp"); p.add_argument("--task"); p.add_argument("--commit", default=None)
     p.add_argument("--note", default=""); p.set_defaults(fn=cmd_adopt)
+    p = sub.add_parser("motors"); p.add_argument("--robot"); p.set_defaults(fn=cmd_motors)
     a = ap.parse_args(argv)
     return a.fn(a)
 

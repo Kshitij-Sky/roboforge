@@ -36,6 +36,48 @@ Humanoid joint map: ⬜, to be defined in P9.
 
 **Only ≥ M3 policies are hardware candidates** (master D-004).
 
+## P1 plan — robot package → Isaac Lab (adopted 2026-11-16, master D-014)
+
+How robot_lab makes a URDF trainable, and what we supply for each layer:
+
+| Layer | robot_lab (B2-W) | Ours |
+|---|---|---|
+| 1. URDF + meshes | `b2w_description.urdf` | SolidWorks export (M1) or the parametric spec (M0) |
+| 2. URDF→USD converter settings | `UrdfFileCfg` in `assets/unitree.py`; mesh collisions become **convex hulls** by default | Generated from `robot.yaml` (collision overrides: wheel = cylinder) |
+| 3. `ArticulationCfg`: start pose, soft limits, actuator groups | `DCMotorCfg` / `ImplicitActuatorCfg`, hand-typed values | **Motor catalog** `robots/motors.yaml` → `model/actuation.py` |
+| 4. Task config: body/joint names, action/obs scales, DR, rewards | `rough_env_cfg.py` per robot | Names from the robot contract; weights from `experiments/*.yaml` |
+
+Gaps in robot_lab's B2-W we close as data arrives: no armature, no joint friction, no latency,
+DCMotor torque-speed line only (no continuous/thermal limit), IMU = perfect root state + uniform
+noise, polygon (convex-hull) wheel collision.
+
+| Step | What | Gate | Status |
+|---|---|---|---|
+| P1.1 | Motor catalog + Isaac Lab field mapping + `rf motors` | Presets rebuild robot_lab's actuator cfgs field for field (7 robots + G1 legs) | ✅ |
+| P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ⬜ |
+| P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | ⬜ |
+| P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | ⬜ |
+| P1.5 | Sensor block: IMU / camera / LiDAR, any number of units, blank allowed, `off/log/on+dropout` per experiment | — | ⬜ |
+| P1.6 | SolidWorks import + `rf import-edits` (URDF-Forge edits → `overrides:`) | First export (N4) | ⬜ |
+
+Nothing here trains a policy (master rule 8).
+
+## Motor catalog — `robots/motors.yaml`
+
+- **Physical motors** (datasheet, at the motor output): `robstride_04`, `qdd_s100_300`,
+  `wheel_hub` (placeholder). Joint limits, armature `(n·N)²·J_rotor` and friction derive from
+  them. Blank fields stay blank and are reported, never defaulted.
+- **Presets** (robot_lab v3.0.0 sim settings, `[CFG]`): Unitree A1, Go2, Go2-W, B2, B2-W wheel,
+  G1 motor classes (7520-14, 7520-22, 5020, 4010), Deep Robotics M20 and Lite3. For robots whose
+  masses come from their own URDF; a parametric spec refuses them (no motor mass).
+- A joint is `{motor: …, transmission, model: dc_motor|implicit, gains}` or `{preset: …}`.
+  Gains are `{stiffness, damping}` or robot_lab's G1 rule `{natural_freq_hz, damping_ratio}`.
+- `rf motors [--robot v1_wheeled_quad]` prints the catalog and the Isaac Lab fields per joint.
+- Open items:
+  - Is RS04's 20.9 rad/s no-load or rated speed? The DC model treats it as no-load.
+  - The QDD 300 and the hub motor have no quote voltage, so no speed scaling to 50.4 V.
+  - v1 leg gains are robot_lab's B2-W values `[EST]`, not tuned for v1.
+
 ## SolidWorks → model (P1.C) — CAD conventions for Sky
 
 - [ ] Agree these conventions (one-time), then export:
@@ -67,6 +109,12 @@ Humanoid joint map: ⬜, to be defined in P9.
 
 ## Done
 
+- 2026-11-16 P1.1 motor catalog.
+  - `robots/motors.yaml`: v1's motors moved out of `robot.yaml`, plus 16 robot_lab presets.
+  - `model/motors.py` loads it; `model/actuation.py` maps it to Isaac Lab actuator fields.
+  - `rf motors` prints it.
+  - v1 build unchanged: 65.060 kg, same armatures, contract passes.
+  - Tests 26/26: catalog provenance; mapping; blank data reported; robot_lab equivalence.
 - 2026-11-12 `v1_wheeled_quad/robot.yaml`: cleaned from the earlier parametric spec.
   - Contract joint names.
   - Motor-derived joint limits.

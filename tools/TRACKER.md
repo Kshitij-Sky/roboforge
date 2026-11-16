@@ -5,7 +5,7 @@ logs into better models.
 
 | Folder | Phase | Status |
 |---|---|---|
-| `cad_import/` | P1.C — SolidWorks URDF + STL + sidecar → canonical MJCF (MjSpec) | ⬜ |
+| `cad_import/` | P1.6 — SolidWorks URDF + STL + sidecar → robot package (master D-014 superseded the canonical-MJCF plan) | ⬜ |
 | `convert/` | P1 — MJCF → USD via Isaac Lab `MjcfConverter`, plus round-trip check | ⬜ |
 | `validate/` | P2 — gate scripts G1.2, G1.3, G2.1–G2.3 | ⬜ |
 | `sysid/` | P8 — `mujoco.sysid` wrappers: logs → spec parameters | ⬜ |

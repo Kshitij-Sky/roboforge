@@ -29,9 +29,9 @@ RoboForge is the layer that handles those, built on established open-source tool
 ## How it works
 
 ```
-SolidWorks (URDF + meshes) ─┐
-Parametric spec (robot.yaml) ┼─▶ canonical MJCF ─▶ robot contract check ─▶ USD (auto)
-Reference robots (robot_lab) ┘                                              │
+SolidWorks (URDF + meshes) ──┐   robot.yaml sidecar: motors (robots/motors.yaml),
+Parametric spec (robot.yaml) ─┼─▶ collision overrides, sensors ─▶ checks ─▶ URDF → USD (auto)
+Reference robots (robot_lab) ─┘   (MJCF also generated for MuJoCo tools)   │
                                                                             ▼
           Isaac Lab 3.0 task ── train on Newton / MuJoCo-Warp ── re-test on PhysX
                                                                             │

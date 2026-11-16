@@ -67,7 +67,7 @@ sessions then see the same files.
 |---|---|---|
 | `env.ps1` | Workspace environment (PATH to uv, caches on the workspace drive, UTF-8) | ✅ |
 | `setup_workspace.ps1` / `.sh` | Submodules + uv sync + tests + list tasks | ✅ (Windows path exercised step by step) |
-| `build_robot.py` | Robot spec → canonical MJCF + contract check (+ `--view`) | ✅ |
+| `build_robot.py` | Robot spec → MJCF + contract check (+ `--view`) | ✅ |
 | `bench_training.py` | Runs `isaaclab train`, samples GPU/RAM every 2 s, writes `benchmarks/results/*.json` | ✅ |
 | *(moved)* | Policy evaluation and playback now live in the package: `uv run rf eval` / `rf play` (see [experiments/](../experiments/TRACKER.md)) | — |
 | `upstream.py` | `status` / `available` / `try` newer Isaac Lab or robot_lab on its own branch | ✅ `status` verified; `try` untested |

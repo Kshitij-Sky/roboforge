@@ -2,7 +2,7 @@
 #  v1 wheeled quadruped — parametric robot spec (model source A, fidelity M0)
 #
 #  Single source of truth for the parametric model. `python scripts/build_robot.py v1_wheeled_quad`
-#  generates build/model.xml (canonical MJCF). Never hand-edit anything in build/.
+#  generates build/model.xml (MJCF, for MuJoCo tools). Never hand-edit anything in build/.
 #
 #  Provenance tags — every number carries one; an untagged number fails the tests:
 #    [U] Unitree-published  [DR] Deep Robotics  [3P] third-party datasheet/source
@@ -49,11 +49,15 @@ mass:
 # Every v1 joint is 1:1 between motor output and joint (knee via a 1:1 proximal drive), so
 # joint torque/speed limits are DERIVED from the motor entry — not duplicated here.
 # Each limit is joint-level; armature = transmission^2 * gear_ratio^2 * rotor_inertia.
+# Motors come from the shared catalog, robots/motors.yaml.
+#   model: dc_motor = Isaac Lab DCMotor (linear torque-speed curve); implicit = solver PD.
+#   gains: {stiffness, damping} (PD kp/kd) or {natural_freq_hz, damping_ratio} (armature rule).
+# Leg gains are robot_lab's B2-W values (same 60 kg class), not tuned for v1.
 actuators:
-  hip:   {motor: robstride_04, transmission: 1.0}   # [3P] abduction; transmission ratio [EST]
-  thigh: {motor: robstride_04, transmission: 1.0}   # [3P] hip pitch
-  calf:  {motor: qdd_s100_300, transmission: 1.0}   # [3P] knee, 1:1 proximal drive
-  wheel: {motor: wheel_hub, transmission: 1.0}      # [EST] hub motor placeholder
+  hip:   {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] motor; transmission [EST]; gains [EST] from robot_lab B2-W
+  thigh: {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] hip pitch; gains [EST] from robot_lab B2-W
+  calf:  {motor: qdd_s100_300, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] knee, 1:1 proximal drive; gains [EST] from robot_lab B2-W
+  wheel: {motor: wheel_hub, transmission: 1.0, model: dc_motor, gains: {stiffness: 0.0, damping: 1.0}}      # [EST] hub motor placeholder; velocity loop kd from robot_lab B2-W wheel
 
 # Joint operating ranges for the model envelope, rad. Not a structural claim.
 joint_range:
@@ -67,41 +71,6 @@ damping:
   thigh: 0.2            # [EST]
   calf: 1.0             # [EST]
   wheel: 0.05           # [EST]
-
-# --- Motor library (selected motors only) -----------------------------------
-# tau_peak / tau_cont / vel_max are at the motor's own output shaft (after its gearbox).
-# Peak is not continuous: no vendor publishes a measured continuous rating we can trust.
-motors:
-  robstride_04:
-    tau_peak: 120.0        # [3P] RobStride 04 datasheet
-    tau_cont: 40.0         # [3P] datasheet rated (33% of peak)
-    gear_ratio: 9.0        # [3P]
-    rotor_inertia: 4.5e-4  # [EST] scaled from RobStride 03 by rotor size; J_rotor unpublished
-    mass: 1.420            # [3P]
-    vel_max: 20.9          # [3P] 200 rpm @ 48 V
-    eta_fwd: 0.94          # [EST] single-stage planetary
-    km2: 0.227             # [3P] Kt^2/(1.5*R_phase) from datasheet Kt 2.1 Nm/Arms, R_line 0.16 ohm
-    v_max: 60.0            # [3P] absolute max bus voltage (14S charged = 58.8 V)
-  qdd_s100_300:
-    tau_peak: 300.0        # [3P] supplier datasheet, 100 Arms for > 3 s
-    tau_cont: 60.0         # [3P] supplier natural-cooling continuous (20% of peak)
-    gear_ratio: 18.0       # [3P]
-    rotor_inertia: 5.0e-4  # [EST] outer-rotor, RS04 class
-    mass: 1.675            # [3P]
-    vel_max: 11.1          # [3P] 106 rpm at the output
-    eta_fwd: 0.90          # [EST] two-stage planetary
-    km2: 0.23              # [EST] three converging estimates (rated point, mass fit, same topology as RS04)
-    v_max: 72.0            # [3P] 12–72 V supply range
-  wheel_hub:
-    tau_peak: 25.0         # [WB] at the wheel
-    tau_cont: 9.0          # [EST] 35% of peak
-    gear_ratio: 5.0        # [EST]
-    rotor_inertia: 1.0e-4  # [EST]
-    mass: 0.65             # [3P] anchored to A2-W whole-wheel mass 0.98 kg minus tyre
-    vel_max: 63.0          # [WB] ~6.3 m/s on a 0.100 m wheel
-    eta_fwd: 0.94          # [EST]
-    km2: 0.05              # [EST] placeholder
-    v_max: 60.0            # [EST]
 
 # --- Wheel and contact --------------------------------------------------------
 wheel:
