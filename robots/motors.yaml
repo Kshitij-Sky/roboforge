@@ -43,15 +43,15 @@ motors:
     tau_cont: 40.0         # [3P] datasheet rated (33% of peak)
     vel_max: 20.9          # [3P] 200 rpm no-load (Sky confirmed 2026-12-03; the 48 V T-N curve ends at 200 rpm)
     vel_max_at_v: 48.0     # [3P] datasheet quote voltage
+    vel_peak: 10.47        # [3P] 120 N.m held flat to ~100 rpm on the 48 V T-N curve (Sky adopted 2026-12-03)
     gear_ratio: 9.0        # [3P]
     rotor_inertia: 4.5e-4  # [EST] scaled from RobStride 03 by rotor size; J_rotor unpublished
     mass: 1.420            # [3P]
     eta_fwd: 0.94          # [EST] single-stage planetary
     km2: 0.227             # [3P] (Kt/N)^2/(1.5*R_line) from datasheet Kt 2.1 Nm/Arms, R_line 0.16 ohm
     v_max: 60.0            # [3P] absolute max bus voltage (14S charged = 58.8 V)
-    # vel_peak left blank on purpose (open question to Sky): the official 48 V T-N curve holds
-    # 120 N.m flat to ~100 rpm [3P], so the straight-line model under-states torque at speed.
-    # Max overload [3P]: 40 N.m rated, 50 N.m 300 s, 70 N.m 59 s, 80 N.m 40 s, 120 N.m 10 s.
+    # Source: RobStride Product Specification Document 2025-06-26, RS04 page. Curve read by eye
+    # (+/- 2 N.m, 10 rpm). Max overload [3P]: 40 N.m rated, 50 N.m 300 s, 70 N.m 59 s, 80 N.m 40 s, 120 N.m 10 s.
   qdd_s100_300:
     tau_peak: 300.0        # [3P] supplier datasheet, 100 Arms for > 3 s
     tau_cont: 60.0         # [3P] supplier natural-cooling continuous (20% of peak)

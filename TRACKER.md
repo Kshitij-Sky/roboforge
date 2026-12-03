@@ -37,7 +37,7 @@ description pipeline (P1) has started.
 | 3 | Sky | Add what you have seen real B2-W / Go2-W do to `benchmarks/reference_robots.yaml` → `observed_by_sky` (`[OBS]`) | [benchmarks](benchmarks/TRACKER.md) |
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
-| 6 | Sky | Say whether RS04 should use its datasheet torque-speed corner (120 N·m flat to ~100 rpm instead of the straight line) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
+| 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Claude | P1.2 robot package schema + `rf check`, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 | 8 | Sky | Check the stairs terrain visually: `uv run rf play b2w_flat_default --terrain stairs --difficulty 0.3`; say go for `b2w_stairs` / `b2w_stairs_perceptive` | [experiments](experiments/TRACKER.md#experiments) |
 
@@ -213,7 +213,7 @@ Newest first.
 
 - **2026-12-03** Wheel hub motor is now the RobStride 06, from RobStride's own spec document
   (36 N·m peak, 11 rated, 480 rpm at 48 V, 621 g). The catalog now carries the torque-speed
-  corner (`vel_peak`). Sky's answers to the motor questions are recorded in
+  corner (`vel_peak`), now used by both RS06 and RS04 (Sky's go). Sky's answers to the motor questions are recorded in
   [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml).
 
 - **2026-12-03** Stair tiles now alternate up/down in a checkerboard (`terrain_gen.py`), in

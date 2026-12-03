@@ -67,7 +67,9 @@ def test_dc_motor_mapping(cat):
     m = cat.motors["robstride_04"]
     a = actuation.from_motor(m, transmission=1.5, gains={"stiffness": 100.0, "damping": 4.0}, v_bus=50.4)
     p = a.params
-    assert p["saturation_effort"] == p["actuator_effort_limit"] == pytest.approx(120.0 * 1.5)
+    assert p["actuator_effort_limit"] == pytest.approx(120.0 * 1.5)
+    # curve corner: both speeds scale with transmission and voltage, so their ratio is unchanged
+    assert p["saturation_effort"] == pytest.approx(120.0 * 1.5 * 20.9 / (20.9 - 10.47))
     assert p["actuator_velocity_limit"] == pytest.approx(20.9 / 1.5 * 50.4 / 48.0)
     assert p["armature"] == pytest.approx((1.5 * 9.0) ** 2 * 4.5e-4)
     assert p["joint_effort_limit"] == actuation.SOLVER_CLAMP_OFF

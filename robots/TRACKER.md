@@ -99,9 +99,12 @@ Nothing here trains a policy (master rule 8).
   - Leg gains kp 160 / kd 5 (robot_lab B2-W).
   - 1:1 knee and wheel transmissions.
   - Older motors from the bench were not ported: detailed data for them is not available online.
+- **RS04 curve corner adopted** (Sky, 2026-12-03). The datasheet's 48 V curve holds 120 N·m flat to
+  ~100 rpm, then falls linearly to 0 at 200 rpm. The DCMotor now follows it: `saturation_effort`
+  240.5 and effort limit 120. At the 50.4 V sim bus `[WB]`, 120 N·m is available to 11.0 rad/s. The
+  old straight line gave 60 N·m at 100 rpm, half the datasheet value. Hip and thigh have more torque
+  at speed than in any earlier run; earlier B2-W runs are unaffected (they use robot_lab presets).
 - Open items:
-  - RS04 also has a curve corner in its datasheet (120 N·m flat to ~100 rpm). The straight-line
-    model gives only 60 N·m at 100 rpm. Adopting `vel_peak` for RS04 is Sky's call.
   - Overload tables (RS04, RS06) are recorded as comments in `motors.yaml`; they feed the P3
     thermal limit.
 
@@ -140,6 +143,7 @@ Nothing here trains a policy (master rule 8).
   `wheel_hub` placeholder. Added `vel_peak` (torque-speed corner) to the catalog and the DCMotor
   mapping. Fixed the `km2` formula label (it is R_line, not R_phase; the values were right).
   Recorded Sky's motor answers. v1 rebuilt (64.944 kg, contract passes); tests 27/27.
+  RS04 then got its datasheet corner too (100 rpm), on Sky's go.
 - 2026-11-16 P1.1 motor catalog.
   - `robots/motors.yaml`: v1's motors moved out of `robot.yaml`, plus 16 robot_lab presets.
   - `model/motors.py` loads it; `model/actuation.py` maps it to Isaac Lab actuator fields.
