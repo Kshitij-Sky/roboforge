@@ -1,0 +1,9 @@
+# Stairs, blind actor (critic sees the height scan). Terrain: roboforge/terrains.py "stairs"
+# grid (70% stair pyramids, risers 0.05-0.25 m by curriculum row). Task: tasks/locomotion/stairs.py.
+description: B2-W stairs grid, blind actor, Newton
+task: RoboForge-Velocity-Stairs-B2W-v0
+physics: newton_mjwarp
+num_envs: 4096
+max_iterations: 5000
+seed: 42
+overrides: {}

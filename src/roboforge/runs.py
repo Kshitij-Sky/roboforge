@@ -218,7 +218,7 @@ def relevant_paths(task: str) -> list[str]:
     """Code that can change what a run's environment looks like to its policy."""
     paths = ["third_party", "src/roboforge/compat.py"]
     if task.startswith("RoboForge-"):
-        paths += ["src/roboforge/tasks", "robots", "benchmarks/reference_robots.yaml"]
+        paths += ["src/roboforge/tasks", "src/roboforge/terrains.py", "robots", "benchmarks/reference_robots.yaml"]
     return paths
 
 

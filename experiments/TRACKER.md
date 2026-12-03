@@ -1,20 +1,25 @@
-# experiments/ â€” sub-tracker (experiment log)
+# experiments/ — sub-tracker (experiment log)
 
-â† [Master tracker](../TRACKER.md) Â· One YAML file per experiment: base task, physics engine,
+← [Master tracker](../TRACKER.md) · One YAML file per experiment: base task, physics engine,
 budget, and overrides (reward weights, command ranges, actuator limits, network size). Runs of an
 experiment live in `logs/rsl_rl/<experiment>/<run_id>/` (git-ignored). The `rf` tool ties them
 together.
 
 ## Workflow
 
-| Toâ€¦ | Command |
+Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\env.ps1`.
+
+| To… | Command |
 |---|---|
-| See experiments / runs | `uv run rf experiments` Â· `uv run rf runs` |
-| Make a variant | `uv run rf new my_variant --from b2w_flat_default`, then edit `experiments/my_variant.yaml` |
+| See experiments / runs | `uv run rf experiments` · `uv run rf runs` |
+| Make a variant | `uv run rf new my_variant --from b2w_stairs`, then edit `experiments/my_variant.yaml` |
 | Train (only when Sky says so) | `uv run rf train my_variant [--detach] [--note "why"]` |
-| Try one change without a new file | `uv run rf train b2w_flat_default --set env.rewards.upward.weight=0.0 --note "..."` |
-| Watch + drive a policy (native viewer window, RoboForge panel in the side bar) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn. Terrain: `--terrain rough\|slope_up\|slope_down\|stairs_up\|stairs_down\|boxes\|mixed --difficulty 0..1` (needs a relaunch) |
-| Benchmark a checkpoint | `uv run rf eval <run> [--axis forward\|lateral\|yaw] [--checkpoint 1000] [--physics ovphysx]` |
+| Short smoke run first | `uv run rf train b2w_stairs --iterations 50 --envs 1024 --note "smoke"` |
+| Try one change without a new file | `uv run rf train b2w_stairs --set env.rewards.upward.weight=0.0 --note "..."` |
+| Train on PhysX instead | `uv run rf train b2w_stairs --physics ovphysx` |
+| Watch + drive a policy (native viewer, RoboForge side panel) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn |
+| …on terrain (needs a relaunch) | `--terrain stairs\|stairs_up\|stairs_down\|rough\|slope_up\|slope_down\|boxes\|mixed --difficulty 0..1`: a 5 × 5 (or larger) grid of 8 m tiles |
+| Benchmark a checkpoint (speed sweep, flat) | `uv run rf eval <run> [--axis forward\|lateral\|yaw] [--checkpoint 1000] [--physics ovphysx]` |
 | Side-by-side | `uv run rf compare <run> <run>` |
 
 **Rules that keep it unconfusing:**
@@ -24,27 +29,43 @@ together.
 - `rf play` and `rf eval` rebuild the environment from the run's frozen manifest, not from the
   current experiment file. Playing an old run after editing rewards is safe.
 - If code that defines a run's environment changed since it trained, `rf play` and `rf eval`
-  print a **code drift** warning. Unrelated edits stay silent.
+  print a **code drift** warning. Unrelated edits stay silent. `terrains.py` counts for
+  RoboForge tasks.
 - A training in progress is unaffected by edits: its config was resolved at launch. Checkpoints
   land every `save_interval` iterations (default 100), and `rf play` can open them mid-training
   ("Refresh checkpoints" in the panel).
 - Evaluations are saved inside the run: `<run>/eval/<checkpoint>_<physics>.json`.
+- No resume yet: a longer budget is a new run.
 
 **Where policies come from:** every checkpoint listed by `rf runs` was trained on this laptop.
 "default" in an experiment name means robot_lab's task config unchanged; it does **not** mean a
 pre-trained policy. robot_lab ships no checkpoints.
+
+**Terrain in training:** Flat tasks train on a plane. Rough and stairs tasks train on a
+10 × 20 grid of 8 m tiles (80 m × 160 m), with difficulty rising row by row and a curriculum that
+moves each robot between rows. robot_lab's rough grid is 40% stairs; our stairs grid is 70%.
 
 ## Experiments
 
 | Experiment | Question it answers | Runs | Result |
 |---|---|---|---|
 | `b2w_flat_default` | How good is robot_lab's B2-W, unchanged, on Newton? | `unitree_b2w_flat/2026-11-12_19-47-06` (adopted, 1500 it) | Forward 0.5→4.17 m/s tracked (+4–8%), 0 falls; sideways from 0.5 m/s; **does not turn in place**; drives at ~20–25% speed on PhysX (benchmarks B4/B5) |
-| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | â¬œ needs a retry (Sky's go) |
-| `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 NÂ·m) raise top speed? | `20261113-083721`: stopped at 110 it, **not a result** (started without OK) | â¬œ waiting for Sky's go |
-| `go2w_flat_default` | Go2-W baseline (second robot class) | â€” | â¬œ waiting for Sky's go |
+| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
+| `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | `20261113-083721`: stopped at 110 it, **not a result** (started without OK) | ⬜ waiting for Sky's go |
+| `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
+| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | — | ⬜ waiting for Sky's go. ~5 h for 5000 it `[EST]` from rough-terrain throughput |
+| `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-03 Stairs.
+  - `RoboForge-Velocity-Stairs-B2W-v0` and `…-Perceptive-v0` (`src/roboforge/tasks/locomotion/stairs.py`).
+  - `terrains.py` now builds regular grids for training and playback; new `stairs` play preset.
+  - Both tasks build and step on Newton (64 envs). Actor inputs: 57 blind, 244 with the height scan.
+  - Play grids `stairs` (5 × 5) and `mixed` (5 × 6) build.
+  - Height scan: no self-hits on flat ground on either engine.
+  - Visual check of the terrain is Sky's.
+- 2026-12-03 Fixed mis-encoded characters in this file (committed that way on 2026-11-13).
 - 2026-11-13 `rf` tool:
   - experiments + frozen run manifests
   - `play` (native Newton viewer + RoboForge side panel: command sliders, checkpoint picker, readout)

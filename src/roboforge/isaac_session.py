@@ -75,7 +75,7 @@ class Session:
 @contextlib.contextmanager
 def session(
     task: str,
-    model_path: str,
+    model_path: str | None,
     *,
     physics: str,
     overrides: list[str] | None = None,
@@ -122,6 +122,7 @@ def session(
         cleanup.callback(lambda: close_env(env))
         env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
         runner = create_rsl_rl_runner(env, agent_cfg)
-        runner.load(str(model_path))
+        if model_path is not None:  # None: untrained policy, for probing scenes and sensors
+            runner.load(str(model_path))
         device = env.unwrapped.device
         yield Session(env=env, runner=runner, policy=runner.get_inference_policy(device=device), device=device)

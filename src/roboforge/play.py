@@ -1,7 +1,7 @@
 """Watch and drive a trained run in Newton's native viewer window.
 
     uv run rf play <run> [--checkpoint latest|<iter>] [--physics newton_mjwarp|ovphysx] [--envs 1]
-                         [--terrain flat|rough|slope_up|slope_down|stairs_up|stairs_down|boxes|mixed] [--difficulty 0.5]
+                         [--terrain flat|rough|slope_up|slope_down|stairs|stairs_up|stairs_down|boxes|mixed] [--difficulty 0.5]
 
 Opens a desktop window (Newton GL viewer, drawn straight from GPU memory). Isaac Lab's own
 panel gives pause/reset; the "RoboForge" panel adds:
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--vmax", type=float, default=None, help="forward slider max (default: real rated speed)")
     ap.add_argument("--train-conditions", action="store_true",
                     help="keep training resets (random flips) and pushes instead of clean upright resets")
-    ap.add_argument("--terrain", default="flat", help="flat | rough | slope_up | slope_down | stairs_up | "
+    ap.add_argument("--terrain", default="flat", help="flat | rough | slope_up | slope_down | stairs | stairs_up | "
                     "stairs_down | boxes | mixed (see roboforge/terrains.py)")
     ap.add_argument("--difficulty", type=float, default=0.5, help="terrain difficulty 0..1 (step height, slope, ...)")
     a = ap.parse_args(argv)

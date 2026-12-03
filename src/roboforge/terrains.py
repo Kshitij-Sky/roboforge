@@ -1,62 +1,124 @@
-"""Terrain presets for playback/evaluation (`rf play --terrain ...`).
+"""Terrains: one place for the sub-terrain recipes used by playback and by training tasks.
 
-Built from Isaac Lab's terrain generator (the same sub-terrains as its ROUGH_TERRAINS_CFG). One
-row of tiles, one tile per robot, so every robot gets its own patch. Each tile has a flat centre
-platform where the robot spawns:
-  stairs_down / slope_down : start on top, the terrain falls away outward
-  stairs_up   / slope_up   : start in a pit, the terrain rises outward
-`difficulty` (0..1) picks the point in each range: step height, slope, roughness, box height.
+Built from Isaac Lab's terrain generator. The ground is a regular grid of 8 m x 8 m tiles laid
+edge to edge in both directions (Isaac Lab's ROUGH_TERRAINS_CFG layout), so features repeat at
+8 m intervals across the whole area. Each stairs/slope tile is a pyramid around a 3 m flat
+centre platform:
+  stairs_down / slope_down : centre on top, the terrain falls away outward (a pyramid)
+  stairs_up   / slope_up   : centre in a pit, the terrain rises outward (inverted pyramid)
+Neighbouring tiles meet at ground level, so crossing tiles means going down one flight and up
+the next.
+
+Two users:
+  * ``apply(cfg, name, difficulty)``: playback (`rf play --terrain ...`). Fixed difficulty, a
+    rows x cols grid (default 5 x 5 = 40 m x 40 m), every tile type laid out in columns.
+  * ``training_generator(name)``: training tasks. 10 difficulty rows x 20 columns (80 m x 160 m),
+    difficulty rising row by row 0 -> 1; the terrain curriculum moves each robot up a row when it
+    covers enough distance and down when it does not (robot_lab / Isaac Lab ``terrain_levels_vel``).
 
 Changing terrain needs a relaunch: the ground is part of the physics scene built at startup.
 """
 
 from __future__ import annotations
 
-PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes", "mixed")
+import math
+
+PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed")
+
+TILE_M = 8.0                  # [CFG] Isaac Lab ROUGH_TERRAINS_CFG tile size
+STEP_HEIGHT_M = (0.05, 0.25)  # [CFG] riser height across difficulty 0 -> 1 (robot_lab: 0.05-0.23)
+STEP_WIDTH_M = 0.30           # [CFG] tread depth (robot_lab)
+PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 
 
-def _sub_terrains(name: str) -> dict:
+def _recipes() -> dict:
+    """name -> factory for one sub-terrain cfg (proportion set later)."""
     from isaaclab import terrains as tg
 
-    stairs = dict(step_height_range=(0.05, 0.25), step_width=0.3, platform_width=3.0, border_width=1.0, holes=False)
-    slope = dict(slope_range=(0.0, 0.6), platform_width=3.0, border_width=0.25)  # 0.6 = ~31 deg
-    table = {
-        "rough": {"rough": tg.HfRandomUniformTerrainCfg(proportion=1.0, noise_range=(0.02, 0.10), noise_step=0.02,
-                                                       border_width=0.25)},
-        "slope_down": {"slope": tg.HfPyramidSlopedTerrainCfg(proportion=1.0, **slope)},
-        "slope_up": {"slope": tg.HfInvertedPyramidSlopedTerrainCfg(proportion=1.0, **slope)},
-        "stairs_down": {"stairs": tg.MeshPyramidStairsTerrainCfg(proportion=1.0, **stairs)},
-        "stairs_up": {"stairs": tg.MeshInvertedPyramidStairsTerrainCfg(proportion=1.0, **stairs)},
-        "boxes": {"boxes": tg.MeshRandomGridTerrainCfg(proportion=1.0, grid_width=0.45,
-                                                       grid_height_range=(0.05, 0.20), platform_width=3.0)},
+    stairs = dict(step_height_range=STEP_HEIGHT_M, step_width=STEP_WIDTH_M, platform_width=PLATFORM_M,
+                  border_width=1.0, holes=False)
+    slope = dict(slope_range=(0.0, 0.6), platform_width=PLATFORM_M, border_width=0.25)  # 0.6 = ~31 deg
+    return {
+        "flat": lambda: tg.MeshPlaneTerrainCfg(proportion=1.0),
+        "rough": lambda: tg.HfRandomUniformTerrainCfg(proportion=1.0, noise_range=(0.02, 0.10), noise_step=0.02,
+                                                      border_width=0.25),
+        "slope_down": lambda: tg.HfPyramidSlopedTerrainCfg(proportion=1.0, **slope),
+        "slope_up": lambda: tg.HfInvertedPyramidSlopedTerrainCfg(proportion=1.0, **slope),
+        "stairs_down": lambda: tg.MeshPyramidStairsTerrainCfg(proportion=1.0, **stairs),
+        "stairs_up": lambda: tg.MeshInvertedPyramidStairsTerrainCfg(proportion=1.0, **stairs),
+        "boxes": lambda: tg.MeshRandomGridTerrainCfg(proportion=1.0, grid_width=0.45, grid_height_range=(0.05, 0.20),
+                                                     platform_width=PLATFORM_M),
     }
-    if name == "mixed":
-        mixed = {}
-        for k in ("rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes"):
-            (sub_key, cfg), = table[k].items()
-            cfg.proportion = 1.0 / 6
-            mixed[k] = cfg
-        return mixed
-    return table[name]
 
 
-def apply(cfg, name: str, difficulty: float, n_tiles: int) -> None:
-    """Swap the scene's ground for a generated terrain (no-op for 'flat')."""
-    if name == "flat":
-        return
-    if name not in PRESETS:
-        raise ValueError(f"unknown terrain '{name}' (have: {', '.join(PRESETS)})")
+# Playback presets: recipe -> share of the tiles.
+_MIXES = {
+    "rough": {"rough": 1.0},
+    "slope_up": {"slope_up": 1.0},
+    "slope_down": {"slope_down": 1.0},
+    "stairs_up": {"stairs_up": 1.0},
+    "stairs_down": {"stairs_down": 1.0},
+    "boxes": {"boxes": 1.0},
+    "stairs": {"stairs_up": 0.5, "stairs_down": 0.5},
+    "mixed": {k: 1.0 / 6 for k in ("rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes")},
+}
+
+# Training mixes. Stairs: 70% stair tiles (half up, half down), so flights recur every 8 m in
+# both directions; 15% flat for turning and recovery; 15% mild rough so the policy does not
+# overfit perfect floors.
+TRAINING_MIXES = {
+    "stairs": {"stairs_up": 0.35, "stairs_down": 0.35, "flat": 0.15, "rough": 0.15},  # [CFG]
+}
+
+
+def sub_terrains(mix: dict[str, float]) -> dict:
+    recipes = _recipes()
+    out = {}
+    for key, share in mix.items():
+        cfg = recipes[key]()
+        cfg.proportion = float(share)
+        out[key] = cfg
+    return out
+
+
+def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float]):
     from isaaclab.terrains import TerrainGeneratorCfg
 
-    d = min(max(difficulty, 0.0), 1.0)
-    cfg.scene.terrain.terrain_type = "generator"
-    cfg.scene.terrain.terrain_generator = TerrainGeneratorCfg(
-        size=(8.0, 8.0), border_width=20.0, num_rows=1, num_cols=max(1, n_tiles),
+    # curriculum=True lays tile types out in columns (by proportion) and difficulty along rows,
+    # so the pattern is regular rather than a random scatter.
+    return TerrainGeneratorCfg(
+        size=(TILE_M, TILE_M), border_width=20.0, num_rows=rows, num_cols=cols,
         horizontal_scale=0.1, vertical_scale=0.005, slope_threshold=0.75, use_cache=False,
-        curriculum=False, difficulty_range=(d, d), sub_terrains=_sub_terrains(name),
+        curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix),
     )
+
+
+def training_generator(name: str, rows: int = 10, cols: int = 20):
+    """Terrain for a training task: difficulty 0 -> 1 down the rows, tile types across the columns."""
+    if name not in TRAINING_MIXES:
+        raise ValueError(f"unknown training terrain '{name}' (have: {', '.join(TRAINING_MIXES)})")
+    return _generator(TRAINING_MIXES[name], rows, cols, (0.0, 1.0))
+
+
+def grid_for(num_envs: int, minimum: int = 5) -> tuple[int, int]:
+    """Playback grid: at least minimum x minimum tiles, and at least one tile per robot."""
+    n = max(minimum, math.ceil(math.sqrt(max(1, num_envs))))
+    return n, n
+
+
+def apply(cfg, name: str, difficulty: float, num_envs: int = 1, grid: tuple[int, int] | None = None) -> None:
+    """Playback: swap the scene's ground for a tiled terrain grid at one difficulty (no-op for 'flat')."""
+    if name == "flat":
+        return
+    if name not in _MIXES:
+        raise ValueError(f"unknown terrain '{name}' (have: {', '.join(PRESETS)})")
+    d = min(max(difficulty, 0.0), 1.0)
+    rows, cols = grid or grid_for(num_envs)
+    cols = max(cols, len(_MIXES[name]))  # one column per tile type at least, or a type goes missing
+    cfg.scene.terrain.terrain_type = "generator"
+    cfg.scene.terrain.terrain_generator = _generator(_MIXES[name], rows, cols, (d, d))
     cfg.scene.terrain.max_init_terrain_level = None
-    # playback never ends an episode at the tile edge; the robot only resets on request
+    # playback never ends an episode at the edge or moves robots between rows
     terms = getattr(cfg, "terminations", None)
     if terms is not None and getattr(terms, "terrain_out_of_bounds", None) is not None:
         terms.terrain_out_of_bounds = None

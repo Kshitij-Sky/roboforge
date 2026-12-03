@@ -5,7 +5,7 @@ linked sub-trackers. **Update protocol:** when you finish a task, tick it in its
 update its row in the status board here and add a line to the Done log. All three go in the
 same commit.
 
-**Last updated:** 2026-11-16
+**Last updated:** 2026-12-03
 
 ---
 
@@ -24,6 +24,9 @@ description pipeline (P1) has started.
     mesh that the converter turns into a convex hull (G2.3).
 - PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
 - P1: motor catalog done (P1.1). Next is the robot package schema and `rf check` (P1.2).
+- Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
+- Isaac Lab 3.1 is not released yet (branch only); we stay on 3.0.0 until it is tagged and
+  robot_lab supports it.
 
 **Next actions**
 
@@ -36,6 +39,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | Sky | Review the motor catalog: `uv run rf motors --robot v1_wheeled_quad`; add motors you are considering | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Claude | P1.2 robot package schema + `rf check`, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
+| 8 | Sky | Check the stairs terrain visually: `uv run rf play b2w_flat_default --terrain stairs --difficulty 0.3`; say go for `b2w_stairs` / `b2w_stairs_perceptive` | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -44,7 +48,7 @@ description pipeline (P1) has started.
 | Phase | What | Status | Gates | Sub-tracker |
 |---|---|---|---|---|
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
-| E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare | 🟨 implemented; native-viewer panel awaiting Sky's check | — | [experiments/](experiments/TRACKER.md) |
+| E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 implemented; stairs terrain awaiting Sky's visual check | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
 | P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ⬜ · `rf build` ⬜ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
@@ -207,6 +211,17 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-03** Stairs training tasks and gridded terrain.
+  - Our terrain builder made only one row of tiles, one per robot. It was used by `rf play`
+    only; training on robot_lab's rough task was already a 10 × 20 grid, 40% stairs.
+  - `terrains.py` now builds regular grids for both. Added `RoboForge-Velocity-Stairs-B2W-v0`
+    (blind actor) and `…-Perceptive-v0`, with experiments `b2w_stairs` and
+    `b2w_stairs_perceptive`. Both build and step; visual check is Sky's.
+  - Height scan probe: no self-hits on flat ground, Newton or PhysX (Isaac Lab #8796 does not
+    affect robot_lab's ground-only scanner).
+  - Isaac Lab 3.1 checked: not released (see the [compatibility matrix](benchmarks/TRACKER.md#version-and-backend-compatibility-matrix)).
+  - `isaac_session.session` accepts no checkpoint, for probing scenes.
 
 - **2026-11-16** P1 redesigned (D-014) and P1.1 done.
   - Studied robot_lab's four layers: URDF, converter settings, `ArticulationCfg`, and

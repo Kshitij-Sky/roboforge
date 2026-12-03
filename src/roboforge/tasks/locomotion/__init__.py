@@ -16,3 +16,15 @@ gym.register(
         "rsl_rl_cfg_entry_point": f"{__name__}.real_range:B2WFlatRealRangePPORunnerCfg",
     },
 )
+
+for _id, _cfg in (("RoboForge-Velocity-Stairs-B2W-v0", "B2WStairsEnvCfg"),
+                  ("RoboForge-Velocity-Stairs-B2W-Perceptive-v0", "B2WStairsPerceptiveEnvCfg")):
+    gym.register(
+        id=_id,
+        entry_point="isaaclab.envs:ManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.stairs:{_cfg}",
+            "rsl_rl_cfg_entry_point": f"{__name__}.stairs:B2WStairsPPORunnerCfg",
+        },
+    )

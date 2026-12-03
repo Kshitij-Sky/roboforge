@@ -1,0 +1,8 @@
+# Stairs, actor also sees the 1.6 x 1.0 m height scan (needs an elevation map on the real robot, P6).
+description: B2-W stairs grid, height-scan actor, Newton
+task: RoboForge-Velocity-Stairs-B2W-Perceptive-v0
+physics: newton_mjwarp
+num_envs: 4096
+max_iterations: 5000
+seed: 42
+overrides: {}

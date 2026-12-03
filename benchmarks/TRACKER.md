@@ -33,6 +33,7 @@ therefore can't show real top-speed capability; B4 exists to measure that gap.
 | v3.0.0 | v3.0.0 | `newton_mjwarp` | ✅ | ✅ | ✅ flat | Pinned pair (default) |
 | v3.0.0 | v3.0.0 | `ovphysx` | ✅ | ✅ | ⬜ | PhysX lineage = the engine with the long sim-to-real record. Needs `roboforge/compat.py` (importer schema clash, upstream bug) |
 | v3.0.0 | v3.0.0 | `isaacsim_physx` | — | — | — | Needs full Isaac Sim 6.2 (16 GB VRAM / 32 GB RAM plan `[3P]`) — AWS only |
+| 3.1.0 (branch `release/3.1.0`, **not released**) | none yet | — | — | — | — | Checked 2026-12-03: no v3.1.0 tag or GitHub release (latest is v3.0.0, 2026-10-20); robot_lab has no 3.1 branch (last commit 2026-10-20). Lockfile jumps: MuJoCo/MuJoCo-Warp 3.12 → **4.1** (major), Newton 1.6.1 → **1.9.0.dev0** (pre-release), OVPhysX 0.6 → 0.8, Warp 1.17 → 1.20. Removes the deprecated actuator aliases (`effort_limit_sim`, …); robot_lab v3.0.0 and our code use none of them. Try it with `upstream.py try` once tagged **and** robot_lab supports it |
 | v2.3.2 | v2.3.2 | PhysX (Isaac Sim 5.1) | — | — | — | Different Python (3.11) and API; needs full Isaac Sim — AWS only if ever needed |
 
 Switch versions with `scripts/upstream.py try ...` (its own branch). Merge only if it beats the
