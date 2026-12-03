@@ -64,8 +64,8 @@ Nothing here trains a policy (master rule 8).
 
 ## Motor catalog — `robots/motors.yaml`
 
-- **Physical motors** (datasheet, at the motor output): `robstride_04`, `qdd_s100_300`,
-  `wheel_hub` (placeholder). Joint limits, armature `(n·N)²·J_rotor` and friction derive from
+- **Physical motors** (datasheet, at the motor output): `robstride_04` (hip, abduction),
+  `qdd_s100_300` (knee), `robstride_06` (wheel hub). Joint limits, armature `(n·N)²·J_rotor` and friction derive from
   them. Blank fields stay blank and are reported, never defaulted.
 - **Presets** (robot_lab v3.0.0 sim settings, `[CFG]`): Unitree A1, Go2, Go2-W, B2, B2-W wheel,
   G1 motor classes (7520-14, 7520-22, 5020, 4010), Deep Robotics M20 and Lite3. For robots whose
@@ -73,10 +73,37 @@ Nothing here trains a policy (master rule 8).
 - A joint is `{motor: …, transmission, model: dc_motor|implicit, gains}` or `{preset: …}`.
   Gains are `{stiffness, damping}` or robot_lab's G1 rule `{natural_freq_hz, damping_ratio}`.
 - `rf motors [--robot v1_wheeled_quad]` prints the catalog and the Isaac Lab fields per joint.
+- **Wheel hub: RobStride 06** (Sky, 2026-12-03: a realistic catalogue motor, not a final pick).
+  Source: RobStride's own product specification document (2025-06-26, RS06 page).
+  - 36 N·m peak and 11 N·m rated `[3P]`, 480 rpm no-load at 48 V, 9:1, 621 g, 88 × 88 × 49 mm.
+  - Kt 1.1 N·m/Arms, R_line 0.23 Ω. The rotor inertia is unpublished (`[EST]` 1.5e-4 kg·m²).
+  - Its 48 V torque-speed curve holds 36 N·m to at least 250 rpm. The new `vel_peak` field
+    carries that corner, so Isaac Lab's DCMotor is flat to the corner and linear to no-load
+    (`saturation_effort` 75.1, effort limit 36).
+  - At the 50.4 V sim bus `[WB]`:
+    - 36 N·m up to 2.75 m/s.
+    - 15.8 N·m at 4.17 m/s.
+    - 5.28 m/s free; 6.16 m/s at 58.8 V.
+  - Compared with the placeholder (25 N·m, 6.3 m/s, 0.65 kg): more torque, slower top end,
+    29 g lighter per wheel. v1 total is now 64.944 kg `[WB]`.
+  - Not published: the bearing's radial-load rating. The motor carries the wheel load directly.
+- **Confirmed by Sky 2026-12-03** (the motor question list; every default accepted):
+  - RS04's 200 rpm is no-load.
+  - QDD 300: 106 rpm is no-load; no voltage scaling (quote voltage unknown).
+  - QDD: natural cooling, 60 N·m continuous.
+  - The RS04 brake is not modelled.
+  - Rotor inertias stay `[EST]`.
+  - The QDD's 300 N·m is available in sim; the stand-hold test flags time spent above continuous.
+  - Sim bus 50.4 V.
+  - MIT-mode PD on the legs, velocity loop on the wheels, 50 Hz policy, no latency model.
+  - Leg gains kp 160 / kd 5 (robot_lab B2-W).
+  - 1:1 knee and wheel transmissions.
+  - Older motors from the bench were not ported: detailed data for them is not available online.
 - Open items:
-  - Is RS04's 20.9 rad/s no-load or rated speed? The DC model treats it as no-load.
-  - The QDD 300 and the hub motor have no quote voltage, so no speed scaling to 50.4 V.
-  - v1 leg gains are robot_lab's B2-W values `[EST]`, not tuned for v1.
+  - RS04 also has a curve corner in its datasheet (120 N·m flat to ~100 rpm). The straight-line
+    model gives only 60 N·m at 100 rpm. Adopting `vel_peak` for RS04 is Sky's call.
+  - Overload tables (RS04, RS06) are recorded as comments in `motors.yaml`; they feed the P3
+    thermal limit.
 
 ## SolidWorks → model (P1.C) — CAD conventions for Sky
 
@@ -102,13 +129,17 @@ Nothing here trains a policy (master rule 8).
 ## Known model limits (v1, M0)
 
 - Inertias are section/lumped estimates. CAD replaces them at M1.
-- Hub motor `wheel_hub` is a placeholder (`[EST]`/`[WB]` values); the real motor is not selected.
+- Hub motor is RobStride 06 from its datasheet; the curve corner was read off the plot (±1 N·m, ±10 rpm).
 - Rotor inertias are `[EST]` for all motors, and armature depends on them directly.
 - The 1:1 knee transmission (belt or link) is modelled rigid: no compliance, no backlash.
 - Friction and damping are `[EST]` placeholders until bench data.
 
 ## Done
 
+- 2026-12-03 Wheel hub motor: RobStride 06 from RobStride's specification document replaces the
+  `wheel_hub` placeholder. Added `vel_peak` (torque-speed corner) to the catalog and the DCMotor
+  mapping. Fixed the `km2` formula label (it is R_line, not R_phase; the values were right).
+  Recorded Sky's motor answers. v1 rebuilt (64.944 kg, contract passes); tests 27/27.
 - 2026-11-16 P1.1 motor catalog.
   - `robots/motors.yaml`: v1's motors moved out of `robot.yaml`, plus 16 robot_lab presets.
   - `model/motors.py` loads it; `model/actuation.py` maps it to Isaac Lab actuator fields.

@@ -40,6 +40,7 @@ class Motor:
     tau_cont: float | None = None
     vel_max: float | None = None
     vel_max_at_v: float | None = None
+    vel_peak: float | None = None
     gear_ratio: float | None = None
     rotor_inertia: float | None = None
     mass: float | None = None

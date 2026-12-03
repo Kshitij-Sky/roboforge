@@ -34,7 +34,7 @@ def test_catalog_numbers_have_provenance():
 
 
 def test_catalog_loads(cat):
-    assert {"robstride_04", "qdd_s100_300", "wheel_hub"} <= set(cat.motors)
+    assert {"robstride_04", "qdd_s100_300", "robstride_06"} <= set(cat.motors)
     assert all(p.model in motors.ACTUATOR_MODELS for p in cat.presets.values())
     assert cat.motors["qdd_s100_300"].vel_max_at_v is None  # blank stays blank
 
@@ -74,6 +74,29 @@ def test_dc_motor_mapping(cat):
     assert (p["stiffness"], p["damping"]) == (100.0, 4.0)
     assert a.tau_cont == pytest.approx(40.0 * 1.5)
     assert a.complete
+
+
+def test_curve_corner_mapping(cat):
+    """vel_peak: DCMotor's clipped line is flat at tau_peak to the corner, then reaches 0 at no-load."""
+    m = cat.motors["robstride_06"]
+    a = actuation.from_motor(m, gains={"stiffness": 0.0, "damping": 1.0}, v_bus=50.4)
+    p, k = a.params, 50.4 / 48.0
+    vel, corner = 50.27 * k, 26.18 * k
+    assert p["actuator_velocity_limit"] == pytest.approx(vel)
+    assert p["actuator_effort_limit"] == pytest.approx(36.0)
+
+    def dc_max(v):  # Isaac Lab DCMotor torque ceiling at speed v
+        return min(p["saturation_effort"] * (1.0 - v / p["actuator_velocity_limit"]), p["actuator_effort_limit"])
+
+    assert dc_max(0.0) == pytest.approx(36.0)
+    assert dc_max(corner) == pytest.approx(36.0)
+    assert dc_max(vel) == pytest.approx(0.0, abs=1e-9)
+    assert dc_max(0.5 * (corner + vel)) == pytest.approx(18.0)
+    # the implicit model has no curve: the corner changes nothing there
+    imp = actuation.from_motor(m, model="implicit", gains={"stiffness": 0.0, "damping": 1.0}, v_bus=50.4)
+    assert imp.params["joint_effort_limit"] == pytest.approx(36.0)
+    with pytest.raises(ValueError, match="vel_peak"):
+        actuation.from_motor(motors.Motor(name="bad", tau_peak=1.0, vel_max=1.0, vel_peak=2.0))
 
 
 def test_implicit_mapping_and_blank_voltage(cat):

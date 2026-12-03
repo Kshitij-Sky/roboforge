@@ -5,13 +5,19 @@ No Isaac Lab import except inside ``to_isaac_cfg``, so the mapping is testable a
 Physical motor (robots/motors.yaml), transmission n, robot settings  ->  Isaac Lab field
 
     model: dc_motor  (Isaac Lab DCMotor: linear four-quadrant torque-speed curve)
-      tau_peak * n                          saturation_effort, actuator_effort_limit
+      tau_peak * n                          actuator_effort_limit  (the flat top of the curve)
+      tau_peak * n                          saturation_effort  when vel_peak is blank, else
+      tau_peak * n * vel_max / (vel_max - vel_peak)  so the sloped line passes through the datasheet
+                                            corner (vel_peak, tau_peak) and reaches 0 at vel_max.
+                                            DCMotor clips to min(sat * (1 - v/vel_max), effort_limit),
+                                            i.e. flat to the corner, then linear to no-load.
       vel_max / n  (* v_bus / vel_max_at_v)  actuator_velocity_limit  (no-load speed: torque -> 0 there)
       solver clamp off                      joint_effort_limit = 1e9  (robot_lab convention; the
                                                                        DC model does the clipping)
     model: implicit  (PD inside the physics solver)
       tau_peak * n                          joint_effort_limit
       vel_max / n  (* v_bus / vel_max_at_v)  joint_velocity_limit
+      (vel_peak unused: the implicit model has no torque-speed curve)
     both
       (n * N)^2 * J_rotor                   armature
       Coulomb friction (spec estimate)      friction
@@ -24,8 +30,8 @@ Physical motor (robots/motors.yaml), transmission n, robot settings  ->  Isaac L
 
 Voltage scaling: no-load speed is proportional to bus voltage (back-EMF; [EST] first-order,
 ignores friction and winding resistance). Applied only when the motor states the voltage its
-vel_max was quoted at and the caller gives a bus voltage. Peak torque is current-limited and
-is not scaled.
+vel_max was quoted at and the caller gives a bus voltage; vel_peak scales with it. Peak torque
+is current-limited and is not scaled.
 
 A preset (robot_lab / vendor sim settings) is passed through field-for-field; an absent field
 stays None, which Isaac Lab reads as "take it from the USD joint" (the URDF), as robot_lab does.
@@ -95,9 +101,12 @@ def from_motor(
 
     tau = None if motor.tau_peak is None else motor.tau_peak * n
     vel = None if motor.vel_max is None else motor.vel_max / n
+    corner = None if motor.vel_peak is None else motor.vel_peak / n
     if vel is not None and v_bus is not None:
         if motor.vel_max_at_v is not None:
             vel *= v_bus / motor.vel_max_at_v
+            if corner is not None:
+                corner *= v_bus / motor.vel_max_at_v
             notes.append(f"speed scaled to {v_bus:g} V from {motor.vel_max_at_v:g} V")
         else:
             notes.append("speed not voltage-scaled: vel_max_at_v blank")
@@ -110,6 +119,11 @@ def from_motor(
         p["joint_effort_limit"] = SOLVER_CLAMP_OFF
         if tau is not None:
             p["saturation_effort"] = p["actuator_effort_limit"] = tau
+            if corner is not None and vel is not None:
+                if not 0.0 <= corner < vel:
+                    raise ValueError(f"motor '{motor.name}': vel_peak {corner:g} must be in [0, vel_max {vel:g})")
+                p["saturation_effort"] = tau * vel / (vel - corner)
+                notes.append(f"peak torque held to {corner:.4g} rad/s (datasheet curve corner)")
         if vel is not None:
             p["actuator_velocity_limit"] = vel
     else:

@@ -27,24 +27,31 @@
 #                       the model check and the stand-hold test use it.
 #   vel_max       rad/s no-load output speed at vel_max_at_v; DCMotor torque reaches 0 here
 #   vel_max_at_v  V     bus voltage vel_max was quoted at (blank = unknown, no voltage scaling)
+#   vel_peak      rad/s corner of the datasheet torque-speed curve: highest output speed at which
+#                       tau_peak is still available, at vel_max_at_v. Blank = the curve is a straight
+#                       line from tau_peak at stall to 0 at vel_max (the old, conservative reading).
 #   gear_ratio    -     built-in reduction N; armature = (transmission * N)^2 * rotor_inertia
 #   rotor_inertia kg.m2 rotor inertia J_rotor
 #   mass          kg    whole motor
 #   eta_fwd       -     forward gearbox efficiency
-#   km2           W^-1.N2.m2  motor constant squared, Kt^2/(1.5 R_phase); copper loss = tau_rotor^2/km2
+#   km2           W^-1.N2.m2  motor constant squared, Kt_rotor^2/(1.5 R_line) (= Kt^2/(3 R_phase), wye);
+#                       copper loss = tau_rotor^2/km2
 #   v_max         V     absolute maximum bus voltage
 motors:
   robstride_04:
     tau_peak: 120.0        # [3P] RobStride 04 datasheet
     tau_cont: 40.0         # [3P] datasheet rated (33% of peak)
-    vel_max: 20.9          # [3P] 200 rpm; datasheet does not say no-load vs rated (open item)
+    vel_max: 20.9          # [3P] 200 rpm no-load (Sky confirmed 2026-12-03; the 48 V T-N curve ends at 200 rpm)
     vel_max_at_v: 48.0     # [3P] datasheet quote voltage
     gear_ratio: 9.0        # [3P]
     rotor_inertia: 4.5e-4  # [EST] scaled from RobStride 03 by rotor size; J_rotor unpublished
     mass: 1.420            # [3P]
     eta_fwd: 0.94          # [EST] single-stage planetary
-    km2: 0.227             # [3P] Kt^2/(1.5*R_phase) from datasheet Kt 2.1 Nm/Arms, R_line 0.16 ohm
+    km2: 0.227             # [3P] (Kt/N)^2/(1.5*R_line) from datasheet Kt 2.1 Nm/Arms, R_line 0.16 ohm
     v_max: 60.0            # [3P] absolute max bus voltage (14S charged = 58.8 V)
+    # vel_peak left blank on purpose (open question to Sky): the official 48 V T-N curve holds
+    # 120 N.m flat to ~100 rpm [3P], so the straight-line model under-states torque at speed.
+    # Max overload [3P]: 40 N.m rated, 50 N.m 300 s, 70 N.m 59 s, 80 N.m 40 s, 120 N.m 10 s.
   qdd_s100_300:
     tau_peak: 300.0        # [3P] supplier datasheet, 100 Arms for > 3 s
     tau_cont: 60.0         # [3P] supplier natural-cooling continuous (20% of peak)
@@ -56,17 +63,25 @@ motors:
     eta_fwd: 0.90          # [EST] two-stage planetary
     km2: 0.23              # [EST] three converging estimates (rated point, mass fit, same topology as RS04)
     v_max: 72.0            # [3P] 12-72 V supply range
-  wheel_hub:
-    tau_peak: 25.0         # [WB] at the wheel
-    tau_cont: 9.0          # [EST] 35% of peak
-    vel_max: 63.0          # [WB] ~6.3 m/s on a 0.100 m wheel
-    vel_max_at_v:          # placeholder motor, not selected
-    gear_ratio: 5.0        # [EST]
-    rotor_inertia: 1.0e-4  # [EST]
-    mass: 0.65             # [3P] anchored to A2-W whole-wheel mass 0.98 kg minus tyre
-    eta_fwd: 0.94          # [EST]
-    km2: 0.05              # [EST] placeholder
-    v_max: 60.0            # [EST]
+  robstride_06:
+    # Wheel hub drive for v1 (Sky, 2026-12-03: realistic catalogue motor, not yet a final pick).
+    # Source: RobStride Product Specification Document 2025-06-26, RS06 page (RobStride Dynamics,
+    # robstride.com; hosted by Seeed: files.seeedstudio.com/products/RobStride/). Specs agree with
+    # Seeed's product page and two resellers. Curve values were read off the plot by eye (+/- 1 N.m, 10 rpm).
+    tau_peak: 36.0         # [3P] datasheet peak
+    tau_cont: 11.0         # [3P] datasheet rated (31% of peak), 115 W at 100 rpm
+    vel_max: 50.27         # [3P] 480 rpm no-load +/-10% (the curve reaches 0 near 490 rpm)
+    vel_max_at_v: 48.0     # [3P] curve labelled 48 V; back-EMF 7.6 Vrms/krpm x 4320 rpm x sqrt2 = 46 V peak agrees
+    vel_peak: 26.18        # [3P] 36 N.m still held at 250 rpm, the left edge of the 48 V curve (true corner may be higher: conservative)
+    gear_ratio: 9.0        # [3P]
+    rotor_inertia: 1.5e-4  # [EST] unpublished; outer-rotor ring ~0.10-0.12 kg at r ~36-38 mm in an 88 mm housing
+    mass: 0.621            # [3P] 621 g, 88 x 88 x 49 mm
+    eta_fwd: 0.94          # [EST] single-stage planetary, as RS04
+    km2: 0.0433            # [3P] (Kt/N)^2/(1.5*R_line) from Kt 1.1 Nm/Arms, R_line 0.23 ohm
+    v_max: 60.0            # [3P] 15-60 V supply range
+    # Max overload [3P]: 11 N.m rated, 17 N.m 200 s, 20 N.m 36 s, 25 N.m 18 s, 30 N.m 8 s, 36 N.m 4 s.
+    # Not published: phase-current limit at speed, bearing radial-load rating (it will carry the
+    # wheel load directly), IP rating, winding temperature limit.
 
 # --- Joint actuator presets ----------------------------------------------------
 # Copied field-for-field from robot_lab v3.0.0 (third_party/robot_lab, Apache-2.0),

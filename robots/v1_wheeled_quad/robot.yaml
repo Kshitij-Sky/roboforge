@@ -57,7 +57,7 @@ actuators:
   hip:   {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] motor; transmission [EST]; gains [EST] from robot_lab B2-W
   thigh: {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] hip pitch; gains [EST] from robot_lab B2-W
   calf:  {motor: qdd_s100_300, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] knee, 1:1 proximal drive; gains [EST] from robot_lab B2-W
-  wheel: {motor: wheel_hub, transmission: 1.0, model: dc_motor, gains: {stiffness: 0.0, damping: 1.0}}      # [EST] hub motor placeholder; velocity loop kd from robot_lab B2-W wheel
+  wheel: {motor: robstride_06, transmission: 1.0, model: dc_motor, gains: {stiffness: 0.0, damping: 1.0}}   # [EST] RobStride 06 hub, direct to the wheel; velocity loop kd from robot_lab B2-W wheel
 
 # Joint operating ranges for the model envelope, rad. Not a structural claim.
 joint_range:
