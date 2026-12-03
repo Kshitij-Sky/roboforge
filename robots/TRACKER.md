@@ -8,7 +8,7 @@
 | Robot | Source | Fidelity | Contract (G1.1) | Notes |
 |---|---|---|---|---|
 | `v1_wheeled_quad` | parametric `robot.yaml` | **M0** | ✅ | 65.06 kg; 1:1 knee, hub wheels, no closed loops |
-| Unitree B2-W | robot_lab v3.0.0 (dependency) | vendor | n/a (robot_lab cfg) | P4 bring-up reference |
+| `unitree_b2w` | package referencing robot_lab v3.0.0's URDF | vendor | `rf check` ✅ ready | P1.3 gate + P4 bring-up reference |
 | Unitree Go2-W | robot_lab v3.0.0 (dependency) | vendor | n/a | Real-robot deploys exist via rl_sar |
 | Unitree G1 | robot_lab / Isaac Lab | vendor | n/a | P9 humanoid check |
 
@@ -54,13 +54,35 @@ noise, polygon (convex-hull) wheel collision.
 | Step | What | Gate | Status |
 |---|---|---|---|
 | P1.1 | Motor catalog + Isaac Lab field mapping + `rf motors` | Presets rebuild robot_lab's actuator cfgs field for field (7 robots + G1 legs) | ✅ |
-| P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ⬜ |
+| P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ✅ |
 | P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | ⬜ |
 | P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | ⬜ |
 | P1.5 | Sensor block: IMU / camera / LiDAR, any number of units, blank allowed, `off/log/on+dropout` per experiment | — | ⬜ |
 | P1.6 | SolidWorks import + `rf import-edits` (URDF-Forge edits → `overrides:`) | First export (N4) | ⬜ |
 
 Nothing here trains a policy (master rule 8).
+
+## Robot packages and `rf check` (P1.2)
+
+- **The package.** `robots/<name>/robot.yaml` is the sidecar; schema in
+  `src/roboforge/model/package.py`. There are two kinds:
+  - **parametric** (v1): the sidecar holds the geometry and masses.
+  - **urdf**: `source.urdf` points at a URDF we never edit. That is a SolidWorks export in
+    `source/`, or `robot_lab:<path>` for a vendor model.
+- **The sidecar adds** contract roles (regex → joints), actuators (motor or preset), start pose,
+  collision overrides, `imu_link`, `latency_ms` and `sensors`. A blank value means "not known".
+- **`uv run rf check [robot ...]`** reports three classes of finding and exits 1 on any blocker:
+  - **BLOCKER:** broken tree or loops, missing or unphysical inertia, missing or unreadable mesh,
+    a joint without an actuator, a role that doesn't match one joint per leg, no start pose,
+    a start angle outside its limits, untagged numbers, no URDF.
+  - **TRAINING:** `[EST]` rotor inertia, `[EST]` gains, preset settings, no armature or friction,
+    convex-hull wheel, no latency, no sensors, massless fixed links, joints defaulting to 0 rad.
+  - **FIDELITY:** the level (M0–M4 or vendor) and the next measurement.
+- **It does not judge physics.** It checks the description is complete and consistent; spawning and
+  stand-hold are the P1.3 and P1.4 gates.
+- **Current results:**
+  - `unitree_b2w`: ready, 6 gaps, 82.42 kg `[URDF]`.
+  - `v1_wheeled_quad`: 1 blocker (`no_urdf`), 7 gaps, M0.
 
 ## Motor catalog — `robots/motors.yaml`
 
@@ -139,6 +161,10 @@ Nothing here trains a policy (master rule 8).
 
 ## Done
 
+- 2026-12-03 P1.2 robot packages + `rf check`.
+  - New modules: `model/urdf.py` (standard-library URDF reader), `model/package.py`, `model/check.py`.
+  - New `robots/unitree_b2w/` package.
+  - Tests: v1, B2-W, and a synthetic URDF broken 10 ways (each yields its blocker).
 - 2026-12-03 Wheel hub motor: RobStride 06 from RobStride's specification document replaces the
   `wheel_hub` placeholder. Added `vel_peak` (torque-speed corner) to the catalog and the DCMotor
   mapping. Fixed the `km2` formula label (it is R_line, not R_phase; the values were right).

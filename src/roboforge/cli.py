@@ -10,6 +10,7 @@
     uv run rf eval <run> [--axis forward|lateral|yaw] [--checkpoint N] [--physics P] [--speeds ...]
     uv run rf compare <run> <run> ...
     uv run rf adopt <run_dir> --experiment <name>   register a run trained without rf
+    uv run rf check [robot ...]                 robot package readiness: BLOCKER / TRAINING / FIDELITY
 
 <run> is "experiment/run_id", a run_id, or an experiment name (= its latest run).
 Training, playing and evaluating can run at the same time on one GPU (8 GB is enough for one
@@ -290,6 +291,20 @@ def cmd_motors(a) -> int:
     return 0
 
 
+def cmd_check(a) -> int:
+    from .model import check, package
+
+    names = a.robots or package.list_packages()
+    worst = 0
+    for i, n in enumerate(names):
+        rep = check.check(n)
+        if i:
+            print()
+        print(rep.render())
+        worst = max(worst, 0 if rep.ready else 1)
+    return worst
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="rf", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -300,6 +315,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--iterations", type=int); p.add_argument("--envs", type=int); p.add_argument("--physics"); p.add_argument("--seed", type=int)
     p.add_argument("--note", default=""); p.add_argument("--detach", action="store_true", help="run in the background")
     p.set_defaults(fn=cmd_train)
+    p = sub.add_parser("check", help="robot package readiness for Isaac Lab")
+    p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")
+    p.set_defaults(fn=cmd_check)
     p = sub.add_parser("resume", help="continue a run from a checkpoint into a new run folder")
     p.add_argument("run"); p.add_argument("--checkpoint", default="latest", help="iteration number or 'latest'")
     p.add_argument("--iterations", type=int, help="how many MORE iterations (default: the parent run's budget)")

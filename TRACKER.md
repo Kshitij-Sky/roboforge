@@ -23,7 +23,7 @@ description pipeline (P1) has started.
   - On PhysX the same policy drives at ~20–25% of the command. Lead: the wheel collision is a
     mesh that the converter turns into a convex hull (G2.3).
 - PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
-- P1: motor catalog done (P1.1). Next is the robot package schema and `rf check` (P1.2).
+- P1: motor catalog (P1.1) and robot packages + `rf check` (P1.2) done. Next is `rf build` (P1.3).
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
 - Isaac Lab 3.1 is not released yet (branch only); we stay on 3.0.0 until it is tagged and
   robot_lab supports it.
@@ -38,7 +38,7 @@ description pipeline (P1) has started.
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
-| 7 | Claude | P1.2 robot package schema + `rf check`, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
+| 7 | Claude | P1.3 `rf build` (v1 URDF writer, collision overrides, `articulation_cfg`, generic task), on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 | 8 | Sky | Check the stairs terrain visually: `uv run rf play b2w_flat_default --terrain stairs --difficulty 0.3`; say go for `b2w_stairs` / `b2w_stairs_perceptive` | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -50,7 +50,7 @@ description pipeline (P1) has started.
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
 | E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 implemented; stairs terrain awaiting Sky's visual check | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
-| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ⬜ · `rf build` ⬜ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
+| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ⬜ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
 | P3 | Actuator + sensor models (incl. thermal) | ⬜ | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | ⬜ | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
@@ -210,6 +210,13 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-03** P1.2: robot packages and `rf check` (BLOCKER / TRAINING / FIDELITY).
+  - `robots/unitree_b2w/` references robot_lab's URDF (not copied).
+  - B2-W reports ready to train, with robot_lab's known gaps: no armature, no friction,
+    convex-hull wheels, no latency.
+  - v1 reports one blocker, no URDF yet, which `rf build` (P1.3) fixes.
+  - No Isaac Lab import, so it runs while training. Tests 44/44.
 
 - **2026-12-03** `rf resume <run>` continues training from a checkpoint into a new run folder.
   `--detach` no longer opens a console window. Sky started `b2w_stairs` (blind).

@@ -105,3 +105,26 @@ def load_catalog(path: str | Path = CATALOG_PATH) -> Catalog:
     if clash := set(motors) & set(presets):
         raise ValueError(f"{path.name}: names used for both a motor and a preset: {sorted(clash)}")
     return Catalog(motors=motors, presets=presets, path=path)
+
+
+def field_tags(path: str | Path = CATALOG_PATH) -> dict[str, dict[str, str]]:
+    """Provenance tag of every catalog value: {entry name: {field: '[EST]', ...}}.
+
+    Reads the tags from the YAML comments (the catalog's provenance lives there, test-enforced).
+    """
+    import re
+
+    tag_re = re.compile(r"\[(U|DR|3P|URDF|EST|WB|MEAS|OBS|CFG)\]")
+    out: dict[str, dict[str, str]] = {}
+    entry = None
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        body, _, comment = raw.partition("#")
+        if re.match(r"^  [A-Za-z0-9_]+:\s*$", body):
+            entry = body.strip()[:-1]
+            out[entry] = {}
+        elif entry and (m := re.match(r"^    ([a-z_0-9]+):", body)):
+            if t := tag_re.search(comment):
+                out[entry][m.group(1)] = t.group(0)
+        elif re.match(r"^\S", body):
+            entry = None
+    return out

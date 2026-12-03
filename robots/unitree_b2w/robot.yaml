@@ -1,0 +1,43 @@
+# =============================================================================
+#  Unitree B2-W: robot package referencing robot_lab's URDF (master D-007: vendor models are
+#  used through robot_lab and never copied here). It is the reference case for `rf check`
+#  (P1.2) and the P1.3 gate: rebuilt through this package, it must spawn with the same
+#  joint and actuator properties as robot_lab's UNITREE_B2W_CFG.
+#  Every value below is copied from robot_lab v3.0.0 assets/unitree.py, so tagged [CFG].
+# =============================================================================
+meta:
+  name: unitree_b2w
+  source_kind: vendor   # vendor | solidworks | parametric
+
+source:
+  urdf: robot_lab:Robots/unitree/b2w_description/urdf/b2w_description.urdf
+
+# Contract role -> regex over the URDF's joint names (one match per leg FL/FR/RL/RR).
+joints:
+  hip: ".*_hip_joint"
+  thigh: ".*_thigh_joint"
+  calf: ".*_calf_joint"
+  wheel: ".*_foot_joint"
+
+# Role -> actuator: a physical motor or a preset from robots/motors.yaml.
+actuators:
+  hip: {preset: unitree_b2_hip}
+  thigh: {preset: unitree_b2_thigh}
+  calf: {preset: unitree_b2_calf}
+  wheel: {preset: unitree_b2w_wheel}
+
+init_state:
+  pos: [0.0, 0.0, 0.65]       # [CFG] base spawn position, m
+  joint_pos:                  # regex -> rad, as in Isaac Lab's InitialStateCfg
+    ".*L_hip_joint": 0.0      # [CFG]
+    ".*R_hip_joint": -0.0     # [CFG]
+    "F.*_thigh_joint": 0.8    # [CFG]
+    "R.*_thigh_joint": 0.8    # [CFG]
+    ".*_calf_joint": -1.5     # [CFG]
+    ".*_foot_joint": 0.0      # [CFG]
+soft_joint_pos_limit_factor: 0.9  # [CFG]
+
+imu_link: imu_link
+collision: {}     # overrides applied by `rf build` (P1.3), e.g. wheel: {shape: cylinder, radius: ..., width: ...}
+latency_ms:       # blank = not modelled (robot_lab does not model it)
+sensors:          # blank = blind policies only (sensor block: P1.5)
