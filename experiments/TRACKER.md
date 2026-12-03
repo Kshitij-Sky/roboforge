@@ -14,6 +14,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
 | See experiments / runs | `uv run rf experiments` · `uv run rf runs` |
 | Make a variant | `uv run rf new my_variant --from b2w_stairs`, then edit `experiments/my_variant.yaml` |
 | Train (only when Sky says so) | `uv run rf train my_variant [--detach] [--note "why"]` |
+| Train more after a run ends | `uv run rf resume <run> [--iterations 3000] [--checkpoint 4000] [--detach]` |
 | Short smoke run first | `uv run rf train b2w_stairs --iterations 50 --envs 1024 --note "smoke"` |
 | Try one change without a new file | `uv run rf train b2w_stairs --set env.rewards.upward.weight=0.0 --note "..."` |
 | Train on PhysX instead | `uv run rf train b2w_stairs --physics ovphysx` |
@@ -35,7 +36,16 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
   land every `save_interval` iterations (default 100), and `rf play` can open them mid-training
   ("Refresh checkpoints" in the panel).
 - Evaluations are saved inside the run: `<run>/eval/<checkpoint>_<physics>.json`.
-- No resume yet: a longer budget is a new run.
+- `rf resume <run>` continues training from a checkpoint (default: the latest) into a **new** run
+  folder; the parent stays frozen. It rebuilds the environment from the parent's manifest, not the
+  current experiment file, and warns on code drift. Restored: policy, value function, optimizer
+  state, action noise, iteration counter (checkpoint names continue, e.g. 4999 -> 7998). Not
+  restored: the terrain curriculum. Robots restart at row 3 and climb back up within the first
+  stretch of iterations, so expect a dip in `Curriculum/terrain_levels` right after resuming.
+  `--iterations` means *more* iterations (default: the parent's budget again).
+- `--detach` gives the trainer a hidden console. There is no window; closing one killed a run on
+  2026-12-03. Watch progress with `rf runs` or TensorBoard:
+  `uv run tensorboard --logdir logssl_rl2w_stairs`.
 
 **Where policies come from:** every checkpoint listed by `rf runs` was trained on this laptop.
 "default" in an experiment name means robot_lab's task config unchanged; it does **not** mean a
@@ -54,11 +64,14 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | `20261113-083721`: stopped at 110 it, **not a result** (started without OK) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | — | ⬜ waiting for Sky's go. ~5 h for 5000 it `[EST]` from rough-terrain throughput |
+| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | `20261203-183721` training (Sky started it 2026-12-03, 3.3 s/it, ~4.6 h). `20261203-183517` failed at setup (console window closed) | ⏳ |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-03 `rf resume` (continue a run from a checkpoint) and hidden-console `--detach`. Tested
+  with the launch replaced (command, checkpoint path, iteration bookkeeping, manifest); a real
+  resumed training has not been run yet.
 - 2026-12-03 Stairs tiles alternate up/down in a checkerboard (Sky's request after seeing
   them in blocks of columns). `src/roboforge/terrain_gen.py` subclasses Isaac Lab's generator;
   the tile-type layout was printed and checked for play (5 × 5) and training (10 × 20, flat and

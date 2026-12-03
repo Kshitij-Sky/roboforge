@@ -211,6 +211,9 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 
 Newest first.
 
+- **2026-12-03** `rf resume <run>` continues training from a checkpoint into a new run folder.
+  `--detach` no longer opens a console window. Sky started `b2w_stairs` (blind).
+
 - **2026-12-03** Wheel hub motor is now the RobStride 06, from RobStride's own spec document
   (36 N·m peak, 11 rated, 480 rpm at 48 V, 621 g). The catalog now carries the torque-speed
   corner (`vel_peak`), now used by both RS06 and RS04 (Sky's go). Sky's answers to the motor questions are recorded in

@@ -3,6 +3,8 @@
     uv run rf experiments                      list experiment files
     uv run rf new <name> --from <experiment>   copy an experiment to edit
     uv run rf train <experiment> [--set k=v ...] [--iterations N] [--physics P] [--detach] [--note "..."]
+    uv run rf resume <run> [--checkpoint N] [--iterations N] [--detach] [--note "..."]
+                                               continue a run: same environment, N more iterations
     uv run rf runs [experiment]                every run: status, progress, metrics, latest eval
     uv run rf play <run> [--checkpoint N] [--physics P]   watch + drive it in Newton's viewer window
     uv run rf eval <run> [--axis forward|lateral|yaw] [--checkpoint N] [--physics P] [--speeds ...]
@@ -54,44 +56,98 @@ def cmd_train(a) -> int:
     exp = R.load_experiment(a.experiment)
     physics = a.physics or exp.physics
     iters = a.iterations or exp.max_iterations
-    envs = a.envs or exp.num_envs
-    conv = R.ordering_for(physics)
-    ordering = [f"env.scene.robot.joint_ordering={conv}", f"env.scene.robot.body_ordering={conv}"]
-    overrides = [*exp.override_args(), *a.set]
-    exe = shutil.which("isaaclab") or sys.exit("`isaaclab` not found — run through `uv run rf ...`")
+    return _launch(
+        experiment=exp.name, task=exp.task, physics=physics, envs=a.envs or exp.num_envs,
+        iters=iters, target=iters, seed=a.seed or exp.seed, overrides=[*exp.override_args(), *a.set],
+        ordering=R.ordering_args(physics), experiment_yaml=exp.raw_text, note=a.note, detach=a.detach,
+    )
 
-    run_id, run_dir = R.new_run_dir(exp.name)
+
+def cmd_resume(a) -> int:
+    """Continue a run from one of its checkpoints, rebuilt from the run's frozen manifest.
+
+    Isaac Lab's trainer loads the checkpoint's policy, value function, optimizer state and
+    iteration counter, then trains N more iterations into a NEW run folder (the parent stays
+    frozen). Not in the checkpoint: the terrain curriculum. Robots restart at the task's
+    starting row and climb back up.
+    """
+    parent = R.find_run(a.run)
+    m = parent.manifest
+    ckpt = parent.checkpoint(a.checkpoint)
+    start = int(ckpt.stem.split("_")[1])
+    iters = a.iterations or int(m.get("iterations_added") or m.get("max_iterations") or 0)
+    if iters <= 0:
+        sys.exit(f"{parent.id}: say how many more iterations with --iterations N")
+    if drift := R.code_drift(parent):
+        print(f"[rf] code drift since {parent.id} trained: {', '.join(drift)}")
+        print("[rf] the resumed run is built from the CURRENT code with the parent's settings")
+    for k in ("experiment", "task", "physics", "num_envs", "seed"):
+        if m.get(k) in (None, ""):
+            sys.exit(f"{parent.id}: manifest has no '{k}', cannot rebuild its environment")
+    return _launch(
+        experiment=m["experiment"], task=m["task"], physics=m["physics"], envs=m["num_envs"],
+        iters=iters, target=start + iters, seed=m["seed"], overrides=list(m.get("overrides", [])),
+        ordering=list(m.get("ordering_overrides") or R.ordering_args(m["physics"])),
+        experiment_yaml=m.get("experiment_yaml", ""), note=a.note or f"resumed from {parent.id} @ {start}",
+        detach=a.detach, checkpoint=ckpt,
+        extra={"resumed_from": {"run": parent.id, "checkpoint": ckpt.name, "iteration": start}},
+    )
+
+
+def _rel(p: Path) -> Path:
+    try:
+        return p.relative_to(R.REPO)
+    except ValueError:
+        return p
+
+
+def _launch(*, experiment: str, task: str, physics: str, envs: int, iters: int, target: int, seed: int,
+            overrides: list[str], ordering: list[str], experiment_yaml: str, note: str, detach: bool,
+            checkpoint: Path | None = None, extra: dict | None = None) -> int:
+    """Start one training process and write its frozen manifest. ``target`` = last iteration number
+    (``iters`` for a fresh run, start + iters for a resumed one)."""
+    exe = shutil.which("isaaclab") or sys.exit("`isaaclab` not found — run through `uv run rf ...`")
+    run_id, run_dir = R.new_run_dir(experiment)
     code = R.code_state()
-    code["relevant_diff_sha1"] = R.relevant_diff_sha1(exp.task)
+    code["relevant_diff_sha1"] = R.relevant_diff_sha1(task)
     diff = code.pop("_diff")
     if diff:
         (run_dir / "code.patch").write_text(diff, encoding="utf-8")
-    cmd = [exe, "train", "--rl_library", "rsl_rl", "--task", exp.task, "--num_envs", str(envs),
-           "--max_iterations", str(iters), "--seed", str(a.seed or exp.seed), "--viz", "none",
-           "--run_timestamp", run_id, f"physics={physics}", f"agent.experiment_name={exp.name}",
-           *overrides, *ordering]
+    cmd = [exe, "train", "--rl_library", "rsl_rl", "--task", task, "--num_envs", str(envs),
+           "--max_iterations", str(iters), "--seed", str(seed), "--viz", "none",
+           "--run_timestamp", run_id]
+    if checkpoint is not None:
+        cmd += ["--checkpoint", str(checkpoint)]
+    cmd += [f"physics={physics}", f"agent.experiment_name={experiment}", *overrides, *ordering]
     manifest = {
-        "run_id": run_id, "experiment": exp.name, "task": exp.task, "physics": physics,
-        "num_envs": envs, "max_iterations": iters, "seed": a.seed or exp.seed,
-        "overrides": overrides, "ordering_overrides": ordering, "note": a.note,
-        "experiment_yaml": exp.raw_text, "started": dt.datetime.now().isoformat(timespec="seconds"),
-        "code": code, "command": cmd, "pid": None,
+        "run_id": run_id, "experiment": experiment, "task": task, "physics": physics,
+        "num_envs": envs, "max_iterations": target, "iterations_added": iters, "seed": seed,
+        "overrides": overrides, "ordering_overrides": ordering, "note": note,
+        "experiment_yaml": experiment_yaml, "started": dt.datetime.now().isoformat(timespec="seconds"),
+        "code": code, "command": cmd, "pid": None, **(extra or {}),
     }
     R.write_manifest(run_dir, manifest)
     log = run_dir / "train.log"
-    print(f"[rf] run {exp.name}/{run_id}  ({physics}, {envs} envs, {iters} it)")
-    print(f"[rf] folder {run_dir.relative_to(R.REPO)}   log {log.name}")
+    span = f"{iters} it" if target == iters else f"{iters} more it, {target - iters} -> {target}"
+    print(f"[rf] run {experiment}/{run_id}  ({physics}, {envs} envs, {span})")
+    if checkpoint is not None:
+        print(f"[rf] from {checkpoint.parent.parent.name}/{checkpoint.parent.name}/{checkpoint.name}")
+    print(f"[rf] folder {_rel(run_dir)}   log {log.name}")
     if diff:
         print("[rf] note: uncommitted changes recorded in code.patch")
 
-    if a.detach:
-        flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    if detach:
+        # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: the trainer gets a hidden console, so no window
+        # appears that could be closed by accident (closing it killed a run on 2026-12-03), and
+        # Ctrl+C in this terminal does not reach it.
+        flags = 0x08000000 | 0x00000200 if sys.platform == "win32" else 0
         with open(log, "a", encoding="utf-8") as fh:
-            p = subprocess.Popen(cmd, cwd=R.REPO, stdout=fh, stderr=subprocess.STDOUT, env=R.env_for_subprocess(),
-                                 creationflags=flags, start_new_session=sys.platform != "win32")
+            p = subprocess.Popen(cmd, cwd=R.REPO, stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 env=R.env_for_subprocess(), creationflags=flags,
+                                 start_new_session=sys.platform != "win32")
         manifest["pid"] = p.pid
         R.write_manifest(run_dir, manifest)
-        print(f"[rf] training in background (pid {p.pid}). Watch: uv run rf runs   Play: uv run rf play {exp.name}")
+        print(f"[rf] training in background (pid {p.pid}). Watch: uv run rf runs   Play: uv run rf play {experiment}")
         return 0
 
     p = subprocess.Popen(cmd, cwd=R.REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -244,6 +300,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--iterations", type=int); p.add_argument("--envs", type=int); p.add_argument("--physics"); p.add_argument("--seed", type=int)
     p.add_argument("--note", default=""); p.add_argument("--detach", action="store_true", help="run in the background")
     p.set_defaults(fn=cmd_train)
+    p = sub.add_parser("resume", help="continue a run from a checkpoint into a new run folder")
+    p.add_argument("run"); p.add_argument("--checkpoint", default="latest", help="iteration number or 'latest'")
+    p.add_argument("--iterations", type=int, help="how many MORE iterations (default: the parent run's budget)")
+    p.add_argument("--note", default=""); p.add_argument("--detach", action="store_true", help="run in the background")
+    p.set_defaults(fn=cmd_resume)
     p = sub.add_parser("runs"); p.add_argument("experiment", nargs="?"); p.set_defaults(fn=cmd_runs)
     p = sub.add_parser("play"); p.add_argument("run"); p.add_argument("--checkpoint", default="latest")
     p.add_argument("--physics"); p.add_argument("--envs", type=int, default=1); p.add_argument("--vmax", type=float)

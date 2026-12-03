@@ -85,6 +85,11 @@ def ordering_for(physics: str) -> str:
 
 # --------------------------------------------------------------------------- git snapshot
 
+def ordering_args(physics: str) -> list[str]:
+    conv = ordering_for(physics)
+    return [f"env.scene.robot.joint_ordering={conv}", f"env.scene.robot.body_ordering={conv}"]
+
+
 def _git(*args: str, cwd: Path = REPO) -> str:
     r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return r.stdout.strip() if r.returncode == 0 else ""
