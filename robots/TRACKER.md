@@ -55,7 +55,7 @@ noise, polygon (convex-hull) wheel collision.
 |---|---|---|---|
 | P1.1 | Motor catalog + Isaac Lab field mapping + `rf motors` | Presets rebuild robot_lab's actuator cfgs field for field (7 robots + G1 legs) | ✅ |
 | P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ✅ |
-| P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | ⬜ |
+| P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | 🟨 paused 2026-12-03 (Sky). Work is on branch `p1.3-wip` (d3a761d). `rf build` ran; the tests, `articulation_cfg`, generic tasks and both spawn gates have not been run |
 | P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | ⬜ |
 | P1.5 | Sensor block: IMU / camera / LiDAR, any number of units, blank allowed, `off/log/on+dropout` per experiment | — | ⬜ |
 | P1.6 | SolidWorks import + `rf import-edits` (URDF-Forge edits → `overrides:`) | First export (N4) | ⬜ |
@@ -82,7 +82,7 @@ Nothing here trains a policy (master rule 8).
   stand-hold are the P1.3 and P1.4 gates.
 - **Current results:**
   - `unitree_b2w`: ready, 6 gaps, 82.42 kg `[URDF]`.
-  - `v1_wheeled_quad`: 1 blocker (`no_urdf`), 7 gaps, M0.
+  - `v1_wheeled_quad`: 1 blocker (`no_urdf`), 6 gaps, M0.
 
 ## Motor catalog — `robots/motors.yaml`
 

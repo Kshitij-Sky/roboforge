@@ -18,7 +18,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
 | Short smoke run first | `uv run rf train b2w_stairs --iterations 50 --envs 1024 --note "smoke"` |
 | Try one change without a new file | `uv run rf train b2w_stairs --set env.rewards.upward.weight=0.0 --note "..."` |
 | Train on PhysX instead | `uv run rf train b2w_stairs --physics ovphysx` |
-| Watch + drive a policy (native viewer, RoboForge side panel) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn |
+| Watch + drive a policy (native viewer, RoboForge side panel) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn. With no `--terrain`, a rough/stairs run plays on its own training grid; the camera starts on robot 0 ("Camera to robot", "Follow robot" in the panel) |
 | …on terrain (needs a relaunch) | `--terrain stairs\|stairs_up\|stairs_down\|rough\|slope_up\|slope_down\|boxes\|mixed --difficulty 0..1`: a 5 × 5 (or larger) grid of 8 m tiles |
 | Benchmark a checkpoint (speed sweep, flat) | `uv run rf eval <run> [--axis forward\|lateral\|yaw] [--checkpoint 1000] [--physics ovphysx]` |
 | Side-by-side | `uv run rf compare <run> <run>` |

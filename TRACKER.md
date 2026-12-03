@@ -38,7 +38,7 @@ description pipeline (P1) has started.
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
-| 7 | Claude | P1.3 `rf build` (v1 URDF writer, collision overrides, `articulation_cfg`, generic task), on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
+| 7 | Claude | Resume P1.3 from branch `p1.3-wip` on Sky's go (run its tests, then the two spawn gates) | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 | 8 | Sky | Check the stairs terrain visually: `uv run rf play b2w_flat_default --terrain stairs --difficulty 0.3`; say go for `b2w_stairs` / `b2w_stairs_perceptive` | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -210,6 +210,14 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-03** `rf play` aims the camera at robot 0 on start and after a reset, and adds a
+  "Camera to robot" button and a "Follow robot" checkbox. Cause: with no `--terrain`, playback
+  keeps the task's training grid, where the curriculum puts robot 0 on an edge column
+  (measured (−20, −76) m), while Isaac Lab's camera looks at the world origin.
+  - Training is unaffected: 4096 robots spread over all 20 columns by design, and
+    `terrain_out_of_bounds` is 0.02% of episodes.
+  - P1.3 paused on Sky's request; its work is on branch `p1.3-wip`.
 
 - **2026-12-03** P1.2: robot packages and `rf check` (BLOCKER / TRAINING / FIDELITY).
   - `robots/unitree_b2w/` references robot_lab's URDF (not copied).

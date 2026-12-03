@@ -40,11 +40,26 @@ def _ramp(current: float, target: float, max_step: float) -> float:
 
 
 def _gl_viewer(unwrapped):
+    """(visualizer, its Newton GL viewer window), or (None, None) before the window exists."""
     for viz in getattr(unwrapped.sim, "visualizers", []):
         viewer = getattr(viz, "_viewer", None)
         if viewer is not None and hasattr(viewer, "register_ui_callback"):
-            return viewer
-    return None
+            return viz, viewer
+    return None, None
+
+
+CAMERA_OFFSET = (3.0, -3.0, 1.8)  # m, eye relative to the robot: front-right, above
+
+
+def _aim_camera(viz, robot, env: int = 0) -> None:
+    """Point the viewer at one robot. Isaac Lab's default camera looks at the world origin, the
+    middle of the terrain grid, while the terrain curriculum may place robot 0 on an edge tile."""
+    if viz is None or not hasattr(viz, "set_camera_view"):
+        return
+    from roboforge.isaac_session import as_torch
+
+    p = [float(x) for x in as_torch(robot.data.root_pos_w)[env]]
+    viz.set_camera_view([p[i] + CAMERA_OFFSET[i] for i in range(3)], p)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -93,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
             validation_conditions(cfg)
         terrains.apply(cfg, a.terrain, a.difficulty, a.envs)
         scene_info["blind"] = getattr(cfg.scene, "height_scanner", None) is None
+        scene_info["task_grid"] = a.terrain == "flat" and getattr(cfg.scene.terrain, "terrain_type", "") == "generator"
 
     with session(m["task"], model, physics=physics, overrides=run.play_args(), viz="newton_gl", env_cfg_hook=hook) as s:
         u = s.unwrapped
@@ -100,21 +116,23 @@ def main(argv: list[str] | None = None) -> int:
         robot = u.scene["robot"]
         obs = s.env.get_observations()
 
-        viewer = None
+        viz = viewer = None
         for _ in range(200):  # the viewer starts with the first rendered steps
             with torch.inference_mode():
                 obs, _, dones, _ = s.env.step(s.policy(obs))
-            viewer = _gl_viewer(u)
+            viz, viewer = _gl_viewer(u)
             if viewer is not None:
                 break
         if viewer is None:
             print("[rf play] Newton viewer not found; is a display available?")
             return 1
+        _aim_camera(viz, robot)
 
         ck_names = lambda: [p.name for _, p in run.checkpoints()]  # noqa: E731
         st = {
             "vx": 0.0, "vy": 0.0, "wz": 0.0, "names": ck_names(), "ckpt": model.name,
             "pending": {}, "readout": [], "kb": True, "kb_speed": min(1.0, vmax), "kb_yaw": 1.0,
+            "follow": False,
         }
 
         def panel(imgui):
@@ -123,7 +141,8 @@ def main(argv: list[str] | None = None) -> int:
             imgui.text("RoboForge")
             imgui.text(run.id)
             imgui.text(f"{st['ckpt']}  |  trained {m['physics']}, playing {physics}")
-            imgui.text(f"terrain: {a.terrain}" + (f" (difficulty {a.difficulty:.2f})" if a.terrain != "flat" else "")
+            ground = "the task's own training grid" if scene_info.get("task_grid") else a.terrain
+            imgui.text(f"terrain: {ground}" + (f" (difficulty {a.difficulty:.2f})" if a.terrain != "flat" else "")
                        + ("  |  policy is BLIND (no height scan)" if scene_info.get("blind") else ""))
             for d in drift:
                 imgui.text_colored(imgui.ImVec4(1.0, 0.6, 0.2, 1.0), f"code drift: {d}")
@@ -140,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
             imgui.same_line()
             if imgui.button("Reset robots"):
                 st["pending"]["reset"] = True
+            if imgui.button("Camera to robot"):
+                st["pending"]["camera"] = True
+            imgui.same_line()
+            _, st["follow"] = imgui.checkbox("Follow robot", st["follow"])
             names = st["names"]
             idx = names.index(st["ckpt"]) if st["ckpt"] in names else len(names) - 1
             changed, idx = imgui.combo("Checkpoint", idx, names)
@@ -166,6 +189,9 @@ def main(argv: list[str] | None = None) -> int:
                 u.reset()
                 obs, falls = s.env.get_observations(), 0
                 was_down = tilted(robot)
+                todo["camera"] = True
+            if todo.get("camera") or st["follow"]:
+                _aim_camera(viz, robot)
             if st["kb"]:  # held keys set the command; releasing ramps it back to zero
                 key = viewer.is_key_down
                 dt = u.step_dt
