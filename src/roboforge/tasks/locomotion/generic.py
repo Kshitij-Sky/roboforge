@@ -1,0 +1,89 @@
+"""Generic wheeled-quadruped velocity tasks for any robot package: RoboForge-Velocity-{Flat,Rough}-<robot>-v0.
+
+robot_lab's B2-W task (rewards, observations, terrain, curriculum) with the robot swapped for
+our package: ``robot_cfg.articulation_cfg(robot)`` and the names from the built URDF
+(``model.build.robot_names``). Reward weights stay robot_lab's; experiments change them.
+
+Classes are created per package when this module is imported (at environment creation, after
+roboforge.compat), and registered by name from ``__init__`` without importing robot_lab.
+"""
+
+from __future__ import annotations
+
+from isaaclab.utils import configclass
+
+from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.agents.rsl_rl_ppo_cfg import (
+    UnitreeB2WFlatPPORunnerCfg,
+    UnitreeB2WRoughPPORunnerCfg,
+)
+from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.flat_env_cfg import UnitreeB2WFlatEnvCfg
+from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.rough_env_cfg import UnitreeB2WRoughEnvCfg
+
+from roboforge.model.build import robot_names
+from roboforge.model.package import list_packages, load_package
+from roboforge.robot_cfg import articulation_cfg
+
+TERRAINS = {"Flat": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),
+            "Rough": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}
+
+
+def wheeled_packages() -> list[str]:
+    out = []
+    for name in list_packages():
+        pkg = load_package(name)
+        if pkg.kind == "parametric" or "wheel" in (pkg.data.get("joints") or {}):
+            out.append(name)
+    return out
+
+
+def class_names(robot: str, terrain: str) -> tuple[str, str]:
+    return f"{terrain}_{robot}_EnvCfg", f"{terrain}_{robot}_PPORunnerCfg"
+
+
+def _make(robot: str, terrain: str):
+    base_env, base_ppo = TERRAINS[terrain]
+    env_name, ppo_name = class_names(robot, terrain)
+    try:
+        n = robot_names(robot)
+    except FileNotFoundError:
+        return None, None  # not built yet: the task fails with a clear message only if someone uses it
+
+    def env_post_init(self):
+        base_env.__post_init__(self)
+        self.scene.robot = articulation_cfg(robot)
+        for sc in ("height_scanner", "height_scanner_base"):
+            s = getattr(self.scene, sc, None)
+            if s is not None:
+                s.prim_path = f"{{ENV_REGEX_NS}}/Robot/Geometry/{n.base_link}"
+        if len(n.wheel_links) == 4:
+            fl, fr, rl, rr = (n.wheel_links[["FR", "FL", "RR", "RL"].index(leg)] for leg in ("FL", "FR", "RL", "RR"))
+            self.rewards.feet_gait.params["synced_feet_pair_names"] = ((fl, rr), (fr, rl))
+        if type(self).__name__ == env_name:
+            self.disable_zero_weight_rewards()
+
+    env_cls = type(env_name, (base_env,), {
+        "__module__": __name__,
+        "__annotations__": {"base_link_name": str, "foot_link_name": str, "leg_joint_names": list,
+                            "wheel_joint_names": list, "joint_names": list},
+        "base_link_name": n.base_link,
+        "foot_link_name": n.wheel_link_regex,
+        "leg_joint_names": n.leg_joints,
+        "wheel_joint_names": n.wheel_joints,
+        "joint_names": n.leg_joints + n.wheel_joints,
+        "__post_init__": env_post_init,
+    })
+
+    def ppo_post_init(self):
+        base_ppo.__post_init__(self)
+        self.experiment_name = f"{robot}_{terrain.lower()}"
+
+    ppo_cls = type(ppo_name, (base_ppo,), {"__module__": __name__, "__post_init__": ppo_post_init})
+    return configclass(env_cls), configclass(ppo_cls)
+
+
+for _robot in wheeled_packages():
+    for _terrain in TERRAINS:
+        _env, _ppo = _make(_robot, _terrain)
+        if _env is not None:
+            _en, _pn = class_names(_robot, _terrain)
+            globals()[_en], globals()[_pn] = _env, _ppo

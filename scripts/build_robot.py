@@ -3,8 +3,8 @@
     python scripts/build_robot.py v1_wheeled_quad            # -> robots/v1_wheeled_quad/build/
     python scripts/build_robot.py v1_wheeled_quad --view     # also open the MuJoCo viewer (stand pose)
 
-Writes build/model.xml (asset: torque actuators, no floor) and build/model_scene.xml
-(floor + position servos, for viewing). Files in build/ are generated: never hand-edit.
+Writes build/model.xml (asset: torque actuators, no floor), build/model_scene.xml
+(floor + position servos, for viewing) and build/<robot>.urdf (Isaac Lab), via `rf build`. Files in build/ are generated: never hand-edit.
 """
 
 from __future__ import annotations
@@ -32,11 +32,11 @@ def main() -> int:
             print(f"  line {ln}: {line}")
         return 1
 
+    from roboforge.model import build  # same writer as `rf build`: MJCF + URDF
+
+    build.build(args.robot)
     out = s.source_path.parent / "build"
-    out.mkdir(exist_ok=True)
     asset, scene = out / "model.xml", out / "model_scene.xml"
-    asset.write_text(parametric_quad.build_mjcf(s, actuator_mode="motor", scene=False), encoding="utf-8")
-    scene.write_text(parametric_quad.build_mjcf(s, actuator_mode="servo", scene=True), encoding="utf-8")
 
     rep = contract.check_mjcf(asset)
     print(f"{s.name}  fidelity {s.fidelity}  ->  {asset.relative_to(spec.REPO_ROOT)}")

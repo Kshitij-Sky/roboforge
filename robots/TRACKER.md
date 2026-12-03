@@ -7,8 +7,8 @@
 
 | Robot | Source | Fidelity | Contract (G1.1) | Notes |
 |---|---|---|---|---|
-| `v1_wheeled_quad` | parametric `robot.yaml` | **M0** | ✅ | 65.06 kg; 1:1 knee, hub wheels, no closed loops |
-| `unitree_b2w` | package referencing robot_lab v3.0.0's URDF | vendor | `rf check` ✅ ready | P1.3 gate + P4 bring-up reference |
+| `v1_wheeled_quad` | parametric `robot.yaml` | **M0** | ✅ | 64.94 kg `[WB]`; 1:1 knee, hub wheels, no closed loops; `rf build` → URDF + MJCF |
+| `unitree_b2w` | package referencing robot_lab v3.0.0's URDF | vendor | `rf check` ✅ ready | Gate 1 ✅: identical to robot_lab's task; P4 bring-up reference |
 | Unitree Go2-W | robot_lab v3.0.0 (dependency) | vendor | n/a | Real-robot deploys exist via rl_sar |
 | Unitree G1 | robot_lab / Isaac Lab | vendor | n/a | P9 humanoid check |
 
@@ -55,7 +55,7 @@ noise, polygon (convex-hull) wheel collision.
 |---|---|---|---|
 | P1.1 | Motor catalog + Isaac Lab field mapping + `rf motors` | Presets rebuild robot_lab's actuator cfgs field for field (7 robots + G1 legs) | ✅ |
 | P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ✅ |
-| P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | 🟨 paused 2026-12-03 (Sky). Work is on branch `p1.3-wip` (d3a761d). `rf build` ran; the tests, `articulation_cfg`, generic tasks and both spawn gates have not been run |
+| P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | ✅ 2026-12-03 (both gates on newton_mjwarp and ovphysx; see below) |
 | P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | ⬜ |
 | P1.5 | Sensor block: IMU / camera / LiDAR, any number of units, blank allowed, `off/log/on+dropout` per experiment | — | ⬜ |
 | P1.6 | SolidWorks import + `rf import-edits` (URDF-Forge edits → `overrides:`) | First export (N4) | ⬜ |
@@ -82,7 +82,47 @@ Nothing here trains a policy (master rule 8).
   stand-hold are the P1.3 and P1.4 gates.
 - **Current results:**
   - `unitree_b2w`: ready, 6 gaps, 82.42 kg `[URDF]`.
-  - `v1_wheeled_quad`: 1 blocker (`no_urdf`), 6 gaps, M0.
+  - `v1_wheeled_quad`: ready once built, 6 gaps, M0.
+
+## `rf build` and generic tasks (P1.3)
+
+- **`uv run rf build [robot ...]`** writes `robots/<name>/build/`:
+  - parametric: `<name>.urdf` plus `model.xml` / `model_scene.xml` for MuJoCo tools, all from
+    one spec;
+  - urdf: a copy of the source with absolute mesh paths and the sidecar's collision overrides,
+    e.g. `collision: {wheel: {shape: cylinder, radius, width}}` replaces the convex-hull wheel.
+- **The v1 URDF leaves out** armature, friction and gains: those live in the actuator config
+  (`robot_cfg.articulation_cfg`), as in robot_lab.
+- **`RoboForge-Velocity-{Flat,Rough}-<robot>-v0`** exists for every wheeled package that is
+  built.
+  - It is robot_lab's B2-W task: same rewards, observations, terrain and curriculum.
+  - What changes is the robot: the converted URDF, actuators per role from the catalog, the start
+    pose, and names taken from the built URDF.
+  - Reward weights stay robot_lab's until an experiment changes them.
+- **Spawn gates** (`scripts/gate_spawn.py`, headless, 2–4 envs; safe while training runs):
+  - `props` dumps the spawned robot and the task config with randomisation off; `compare` diffs
+    two dumps. B2-W through our package vs robot_lab's own task: **0 differences** on
+    newton_mjwarp and ovphysx.
+    - Checked the check: it catches a 0.01% mass change and a single reward weight.
+  - `stand`: zero actions for 5 s. Pass = tilt < 5° `[CFG]`, no sinking after settling
+    (< 1 cm `[CFG]`), no leg joint on a soft limit, and every leg joint held by its actuator
+    (static error = τ/Kp within 0.01 rad `[CFG]`).
+    - The size of the sag is reported, not gated: it measures the gains.
+
+| Robot, engine | Tilt | Calf sag (τ) | Hip splay | Height loss after settling | Result |
+|---|---|---|---|---|---|
+| v1, newton_mjwarp | 0.83° | 0.12–0.16 rad (20–25 N·m) | ±0.04–0.05 rad | 0.82 cm | ✅ |
+| v1, ovphysx | 1.31° | 0.16–0.17 rad (25–27 N·m) | ±0.002 rad | 0.20 cm | ✅ |
+| B2-W (robot_lab's own settings), newton_mjwarp | 17.6° | 0.12–0.45 rad (19–72 N·m) | ±0.003–0.03 rad | −0.36 cm (rose) | reference only |
+
+All values in the table are `[MEAS]`, from 4 envs and 250 steps of 20 ms, on 2026-12-03.
+- **Gains are B2's 160 / 5 `[EST]`.** v1's calf sag is 0.12–0.17 rad at these gains. Under a
+  zero-action command robot_lab's own B2-W does worse, so a policy is expected to correct with
+  its action offsets. Stiffer gains are a choice for Sky; `rf inspect` (P1.4) will show the
+  stand torque against continuous and peak.
+- **Engine difference:** newton_mjwarp lets the hips splay about 25× more than ovphysx.
+  - This is lateral wheel contact, the same area as the PhysX speed gap (G2.3).
+  - To be pinned with a cylinder wheel collision override.
 
 ## Motor catalog — `robots/motors.yaml`
 

@@ -28,3 +28,26 @@ for _id, _cfg in (("RoboForge-Velocity-Stairs-B2W-v0", "B2WStairsEnvCfg"),
             "rsl_rl_cfg_entry_point": f"{__name__}.stairs:B2WStairsPPORunnerCfg",
         },
     )
+
+
+# Generic tasks for every wheeled robot package in robots/ (generic.py; built with `rf build`).
+def _register_generic() -> None:
+    from roboforge.model.package import list_packages, load_package
+
+    for robot in list_packages():
+        pkg = load_package(robot)
+        if pkg.kind != "parametric" and "wheel" not in (pkg.data.get("joints") or {}):
+            continue
+        for terrain in ("Flat", "Rough"):
+            gym.register(
+                id=f"RoboForge-Velocity-{terrain}-{robot}-v0",
+                entry_point="isaaclab.envs:ManagerBasedRLEnv",
+                disable_env_checker=True,
+                kwargs={
+                    "env_cfg_entry_point": f"{__name__}.generic:{terrain}_{robot}_EnvCfg",
+                    "rsl_rl_cfg_entry_point": f"{__name__}.generic:{terrain}_{robot}_PPORunnerCfg",
+                },
+            )
+
+
+_register_generic()

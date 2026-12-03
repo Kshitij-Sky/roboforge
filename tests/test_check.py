@@ -7,12 +7,22 @@ from roboforge.model import check, urdf
 LEGS = ("FL", "FR", "RL", "RR")
 
 
-def test_v1_parametric_reports_missing_urdf_only():
+def test_v1_parametric_ready_once_built():
+    from roboforge.model import build
+
+    build.build("v1_wheeled_quad")
     rep = check.check("v1_wheeled_quad")
     assert rep.package.kind == "parametric" and rep.fidelity == "M0"
-    assert rep.codes(check.BLOCKER) == {"no_urdf"}  # until `rf build` (P1.3) writes it
+    assert rep.of(check.BLOCKER) == [], rep.render()
     assert {"armature_estimated", "gains_estimated", "no_latency", "no_sensors"} <= rep.codes(check.TRAINING)
-    assert not rep.ready
+    assert rep.ready
+
+
+def test_v1_unbuilt_reports_no_urdf(tmp_path):
+    src = check.load_package("v1_wheeled_quad").sidecar
+    (tmp_path / "robot.yaml").write_bytes(src.read_bytes())  # same spec, no build/ folder
+    rep = check.check(tmp_path)
+    assert rep.codes(check.BLOCKER) == {"no_urdf"}
 
 
 def test_b2w_vendor_urdf_is_ready_with_known_gaps():

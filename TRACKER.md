@@ -23,7 +23,8 @@ description pipeline (P1) has started.
   - On PhysX the same policy drives at ~20–25% of the command. Lead: the wheel collision is a
     mesh that the converter turns into a convex hull (G2.3).
 - PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
-- P1: motor catalog (P1.1) and robot packages + `rf check` (P1.2) done. Next is `rf build` (P1.3).
+- P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
+  done. Next: `rf inspect` (P1.4).
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
 - Isaac Lab 3.1 is not released yet (branch only); we stay on 3.0.0 until it is tagged and
   robot_lab supports it.
@@ -38,8 +39,8 @@ description pipeline (P1) has started.
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
-| 7 | Claude | Resume P1.3 from branch `p1.3-wip` on Sky's go (run its tests, then the two spawn gates) | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | Check the stairs terrain visually: `uv run rf play b2w_flat_default --terrain stairs --difficulty 0.3`; say go for `b2w_stairs` / `b2w_stairs_perceptive` | [experiments](experiments/TRACKER.md#experiments) |
+| 7 | Claude | P1.3 done 2026-12-03; P1.4 `rf inspect` next, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
+| 8 | Sky | **Evaluating `b2w_stairs/20261203-185231` while it trains** (20000 it, done ~14:00 on 4 Dec): `uv run rf play b2w_stairs`, TensorBoard `Curriculum/terrain_levels`; decide when to stop. Stairs terrain checked ✅ | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -50,7 +51,7 @@ description pipeline (P1) has started.
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
 | E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 implemented; stairs terrain awaiting Sky's visual check | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
-| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ⬜ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
+| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ✅ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · P1.3 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
 | P3 | Actuator + sensor models (incl. thermal) | ⬜ | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | ⬜ | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
@@ -211,13 +212,33 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 
 Newest first.
 
+- **2026-12-03** P1.3: `rf build` and a generic task for any robot package,
+  `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (robot_lab's B2-W task with our robot swapped in).
+  - v1 now has a URDF, built from the same spec as its MJCF; the test checks them body by body.
+  - **Gate 1 ✅** B2-W spawned through our package equals robot_lab's own task, field for field
+    (names, masses, inertias, limits, drive settings, actuator groups, and the whole task config),
+    on newton_mjwarp and ovphysx. `scripts/gate_spawn.py props` + `compare`.
+  - **Gate 2 ✅** v1 holds its stand under zero actions on both engines: tilt ≤ 1.3° `[MEAS]`,
+    no joint on a limit, no sinking after settling.
+    - It sags 0.12–0.17 rad at the calf `[MEAS]` (20–27 N·m on Kp 160 `[EST]`, B2's gains).
+      That is the estimated gains, not a fault.
+    - For scale, robot_lab's B2-W squats 0.45 rad and tilts 17.6° `[MEAS]` in the same test.
+  - Two things to know:
+    - Hip splay differs between engines: about 0.05 rad on newton_mjwarp, 0.002 on ovphysx `[MEAS]`.
+    - newton_mjwarp creeps 0.8 cm in 4 s `[MEAS]`; the wheels are held by damping only, as in
+      robot_lab.
+  - Fixed on the way: my first gate run turned off robot_lab's reset-joints event, which is what
+    writes the start pose. The joints started at 0 rad, outside the calf limit, and the solver
+    threw the robot about 1 m up. Training never ran like that.
+  - Tests 49/49.
+
 - **2026-12-03** `rf play` aims the camera at robot 0 on start and after a reset, and adds a
   "Camera to robot" button and a "Follow robot" checkbox. Cause: with no `--terrain`, playback
   keeps the task's training grid, where the curriculum puts robot 0 on an edge column
   (measured (−20, −76) m), while Isaac Lab's camera looks at the world origin.
   - Training is unaffected: 4096 robots spread over all 20 columns by design, and
     `terrain_out_of_bounds` is 0.02% of episodes.
-  - P1.3 paused on Sky's request; its work is on branch `p1.3-wip`.
+  - P1.3 paused on Sky's request, then resumed the same day; the WIP branch is deleted.
 
 - **2026-12-03** P1.2: robot packages and `rf check` (BLOCKER / TRAINING / FIDELITY).
   - `robots/unitree_b2w/` references robot_lab's URDF (not copied).

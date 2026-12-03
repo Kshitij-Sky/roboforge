@@ -166,7 +166,7 @@ def _check_parametric(pkg: Package, rep: Report) -> None:
         rep.add(BLOCKER, "build_failed", f"MJCF build failed: {exc}")
     if not pkg.urdf_path.exists():
         rep.add(BLOCKER, "no_urdf", "Isaac Lab trains from a URDF and this package has none yet",
-                "`rf build` (P1.3) writes build/robot.urdf from the spec")
+                f"uv run rf build {pkg.name}")
 
     tags = motors.field_tags()
     lines = pkg.sidecar.read_text(encoding="utf-8").splitlines()

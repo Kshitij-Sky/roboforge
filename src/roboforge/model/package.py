@@ -2,7 +2,7 @@
 
 Two kinds (master D-014):
   * parametric: the sidecar itself holds geometry and masses (v1 at M0). ``rf build`` (P1.3)
-    writes ``build/robot.urdf`` for Isaac Lab and ``build/model.xml`` for MuJoCo tools.
+    writes ``build/<name>.urdf`` for Isaac Lab and ``build/model.xml`` for MuJoCo tools.
   * urdf: ``source.urdf`` points at a URDF + meshes that we never edit (a SolidWorks export in
     ``robots/<name>/source/``, or a vendor model inside robot_lab, referenced, not copied).
     The sidecar adds what a URDF cannot hold: contract roles, actuators, start pose, collision
@@ -45,9 +45,9 @@ class Package:
 
     @property
     def urdf_path(self) -> Path | None:
-        """The URDF Isaac Lab would convert: the source (urdf kind) or build/robot.urdf (parametric)."""
+        """The URDF Isaac Lab would convert: the source (urdf kind) or build/<name>.urdf (parametric)."""
         if self.kind == "parametric":
-            return self.dir / "build" / "robot.urdf"
+            return self.dir / "build" / f"{self.name}.urdf"
         return resolve_source((self.data.get("source") or {}).get("urdf"), self.dir)
 
 

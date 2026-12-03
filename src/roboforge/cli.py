@@ -11,6 +11,7 @@
     uv run rf compare <run> <run> ...
     uv run rf adopt <run_dir> --experiment <name>   register a run trained without rf
     uv run rf check [robot ...]                 robot package readiness: BLOCKER / TRAINING / FIDELITY
+    uv run rf build [robot ...]                 write build/<robot>.urdf (+ MJCF for parametric robots)
 
 <run> is "experiment/run_id", a run_id, or an experiment name (= its latest run).
 Training, playing and evaluating can run at the same time on one GPU (8 GB is enough for one
@@ -291,6 +292,21 @@ def cmd_motors(a) -> int:
     return 0
 
 
+def cmd_build(a) -> int:
+    from .model import build, check, package
+
+    for i, n in enumerate(a.robots or package.list_packages()):
+        if i:
+            print()
+        for p in build.build(n):
+            print(f"[rf] wrote {_rel(p)}")
+        names = build.robot_names(n)
+        print(f"[rf] base {names.base_link}; wheels {', '.join(names.wheel_links) or '-'}")
+        rep = check.check(n)
+        print(rep.render().splitlines()[-1])
+    return 0
+
+
 def cmd_check(a) -> int:
     from .model import check, package
 
@@ -315,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--iterations", type=int); p.add_argument("--envs", type=int); p.add_argument("--physics"); p.add_argument("--seed", type=int)
     p.add_argument("--note", default=""); p.add_argument("--detach", action="store_true", help="run in the background")
     p.set_defaults(fn=cmd_train)
+    p = sub.add_parser("build", help="write a robot package's URDF (and MJCF) into its build/ folder")
+    p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")
+    p.set_defaults(fn=cmd_build)
     p = sub.add_parser("check", help="robot package readiness for Isaac Lab")
     p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")
     p.set_defaults(fn=cmd_check)
