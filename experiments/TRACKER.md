@@ -62,9 +62,9 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 |---|---|---|---|
 | `b2w_flat_default` | How good is robot_lab's B2-W, unchanged, on Newton? | `unitree_b2w_flat/2026-11-12_19-47-06` (adopted, 1500 it) | Forward 0.5→4.17 m/s tracked (+4–8%), 0 falls; sideways from 0.5 m/s; **does not turn in place**; drives at ~20–25% speed on PhysX (benchmarks B4/B5) |
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
-| `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | `20261113-083721`: stopped at 110 it, **not a result** (started without OK) | ⬜ waiting for Sky's go |
+| `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | `20261203-183721` training (Sky started it 2026-12-03, 3.3 s/it, ~4.6 h). `20261203-183517` failed at setup (console window closed) | ⏳ |
+| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | `20261203-183721`: stopped at it 203 (console window closed, 18:49), checkpoint `model_200.pt`; Sky resumes it with `rf resume`. A setup-failed stub was deleted | ⏸ |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
