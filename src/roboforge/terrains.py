@@ -7,7 +7,8 @@ centre platform:
   stairs_down / slope_down : centre on top, the terrain falls away outward (a pyramid)
   stairs_up   / slope_up   : centre in a pit, the terrain rises outward (inverted pyramid)
 Neighbouring tiles meet at ground level, so crossing tiles means going down one flight and up
-the next.
+the next. Wherever a preset has both stairs_up and stairs_down, they alternate tile by tile in
+a checkerboard (roboforge.terrain_gen), so pits and pyramids sit next to each other.
 
 Two users:
   * ``apply(cfg, name, difficulty)``: playback (`rf play --terrain ...`). Fixed difficulty, a
@@ -81,15 +82,20 @@ def sub_terrains(mix: dict[str, float]) -> dict:
     return out
 
 
+ALTERNATE = ("stairs_up", "stairs_down")  # laid out as a checkerboard wherever both are present
+
+
 def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float]):
-    from isaaclab.terrains import TerrainGeneratorCfg
+    from roboforge.terrain_gen import AlternatingTerrainGeneratorCfg
 
     # curriculum=True lays tile types out in columns (by proportion) and difficulty along rows,
-    # so the pattern is regular rather than a random scatter.
-    return TerrainGeneratorCfg(
+    # so the pattern is regular rather than a random scatter. Stairs up/down share their columns
+    # and alternate tile by tile (roboforge.terrain_gen).
+    return AlternatingTerrainGeneratorCfg(
         size=(TILE_M, TILE_M), border_width=20.0, num_rows=rows, num_cols=cols,
         horizontal_scale=0.1, vertical_scale=0.005, slope_threshold=0.75, use_cache=False,
         curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix),
+        alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None,
     )
 
 

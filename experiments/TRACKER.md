@@ -43,7 +43,8 @@ pre-trained policy. robot_lab ships no checkpoints.
 
 **Terrain in training:** Flat tasks train on a plane. Rough and stairs tasks train on a
 10 × 20 grid of 8 m tiles (80 m × 160 m), with difficulty rising row by row and a curriculum that
-moves each robot between rows. robot_lab's rough grid is 40% stairs; our stairs grid is 70%.
+moves each robot between rows. robot_lab's rough grid is 40% stairs; our stairs grid is 70%, with
+up (pit) and down (pyramid) tiles alternating in a checkerboard.
 
 ## Experiments
 
@@ -58,6 +59,10 @@ moves each robot between rows. robot_lab's rough grid is 40% stairs; our stairs 
 
 ## Done
 
+- 2026-12-03 Stairs tiles alternate up/down in a checkerboard (Sky's request after seeing
+  them in blocks of columns). `src/roboforge/terrain_gen.py` subclasses Isaac Lab's generator;
+  the tile-type layout was printed and checked for play (5 × 5) and training (10 × 20, flat and
+  rough columns kept). The stairs task builds and steps.
 - 2026-12-03 Stairs.
   - `RoboForge-Velocity-Stairs-B2W-v0` and `…-Perceptive-v0` (`src/roboforge/tasks/locomotion/stairs.py`).
   - `terrains.py` now builds regular grids for training and playback; new `stairs` play preset.

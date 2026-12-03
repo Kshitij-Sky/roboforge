@@ -212,6 +212,9 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 
 Newest first.
 
+- **2026-12-03** Stair tiles now alternate up/down in a checkerboard (`terrain_gen.py`), in
+  playback and training. The tile-type layout was checked; the look is Sky's check.
+
 - **2026-12-03** Stairs training tasks and gridded terrain.
   - Our terrain builder made only one row of tiles, one per robot. It was used by `rf play`
     only; training on robot_lab's rough task was already a 10 × 20 grid, 40% stairs.
