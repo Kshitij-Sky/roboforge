@@ -24,7 +24,7 @@ description pipeline (P1) has started.
     mesh that the converter turns into a convex hull (G2.3).
 - PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
-  done. Next: `rf inspect` (P1.4).
+  done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
 - Isaac Lab 3.1 is not released yet (branch only); we stay on 3.0.0 until it is tagged and
   robot_lab supports it.
@@ -39,7 +39,7 @@ description pipeline (P1) has started.
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
-| 7 | Claude | P1.3 done 2026-12-03; P1.4 `rf inspect` next, on Sky's go | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
+| 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 | 8 | Sky | **Evaluating `b2w_stairs/20261203-185231` while it trains** (20000 it, done ~14:00 on 4 Dec): `uv run rf play b2w_stairs`, TensorBoard `Curriculum/terrain_levels`; decide when to stop. Stairs terrain checked ✅ | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -51,7 +51,7 @@ description pipeline (P1) has started.
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
 | E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 implemented; stairs terrain awaiting Sky's visual check | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
-| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ✅ · `rf inspect` ⬜ · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · P1.3 ✅ · G1.2–G1.3 ⬜ | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
+| P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ✅ · `rf inspect` 🟨 · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · P1.3 ✅ · P1.4 🟨 (Sky's check) · G1.2 ⬜ · G1.3 🟨 | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
 | P3 | Actuator + sensor models (incl. thermal) | ⬜ | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | ⬜ | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
@@ -85,7 +85,7 @@ Closed: N1/N2 (fresh public repo `Kshitij-Sky/roboforge`), N3 (long paths enable
 | Training/hardware benchmark, capability-vs-real eval, experiment/run management, native-viewer playback | ours (`bench_training.py`, `rf`) | ✅ first version | Extend in B4/B5 |
 | Motor catalog → Isaac Lab actuator cfgs (incl. robot_lab presets) | ours (`robots/motors.yaml`, `model/actuation.py`) | ✅ | — |
 | SolidWorks/parametric URDF + sidecar → `ArticulationCfg`, generic task, MJCF for MuJoCo tools | Isaac Lab URDF→USD converter | 🟨 | P1.2–P1.6 |
-| Converted-model inspector (motors, readiness, sensors) | Newton GL viewer (collision/CoM/inertia/joint toggles) | 🟨 | P1.4 |
+| Converted-model inspector (motors, readiness, sensors) | Newton GL viewer (collision/CoM/inertia/joint toggles) | ✅ toggles reused | `rf inspect` (P1.4) |
 | Actuator thermal model, randomized delay, driver PD at real rate | Isaac Lab DCMotor (clamp only) | 🟨 | P3 |
 | IMU / encoder / depth noise models | Isaac Lab additive noise only | 🟨 | P3/P6 |
 | Golden obs-parity tests, sim-in-the-loop at MBD-grade dt | — | ❌ | P7 |
@@ -211,6 +211,21 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-03** P1.4 built: `rf inspect <robot>` shows the converted robot standing in Newton's
+  viewer (collision, CoM and joints on at start), with a side panel. Gate: Sky's visual check.
+  - **Stand load vs rating:** v1's worst joint is the calf at 25.6 N·m `[MEAS]`, 43% of the
+    knee motor's 60 N·m continuous `[3P]`. Hips reach 23% and thighs 13% of the RS04's 40 N·m
+    `[3P]`. All on the estimated B2 gains.
+  - **Spawned vs built URDF:** masses and inertias match body by body for v1 (64.944 kg) and
+    B2-W (82.420 kg). This covers G1.3's mass and inertia; CoM is still open.
+  - **Motor picker:** a what-if per role, plus a respawn that rebuilds a copy in `build/whatif/`.
+    `robot.yaml` is never written. On v1 only the wheel motor's mass follows the catalog; the
+    hip, thigh and knee motor masses are typed into `mass:`, and the panel says so.
+    - Example: an RS04 at the knee would stand at 66% of its continuous rating `[MEAS]`.
+  - `--report` prints the same numbers without a window. Tests 59/59.
+  - Tracker fixes: G1.3 re-scoped per D-014; the MJCF → USD `convert/` plan is marked
+    superseded; P4's v1 task is the P1.3 generic task.
 
 - **2026-12-03** P1.3: `rf build` and a generic task for any robot package,
   `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (robot_lab's B2-W task with our robot swapped in).

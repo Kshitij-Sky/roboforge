@@ -8,7 +8,7 @@ Lab; everything else may.
 | `model/` | P1 source A: spec, parametric MJCF, robot contract | ✅ (M0) |
 | `actuators/` | P3 | ⬜ |
 | `sensors/` | P3 / P6 | ⬜ |
-| `tasks/locomotion/` | P4 / P6 | ⬜ |
+| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks; generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3) |
 | `cli.py` `runs.py` `play.py` `evaluate.py` `isaac_session.py` | `rf` experiment tool: train/runs/play/eval/compare | 🟨 implemented; awaiting Sky's visual check |
 | `eval/` | P5 | 🟨 speed sweep in `evaluate.py`; scenario suite later |
 
@@ -36,8 +36,9 @@ Approach:
 
 - [ ] Run robot_lab `RobotLab-Isaac-Velocity-{Flat,Rough}-Unitree-B2W-v0` unchanged on `newton_mjwarp`. This is the baseline.
   - robot_lab's B2-W config sets no armature; expect MuJoCo-Warp to need it.
-- [ ] Add task `roboforge.tasks.locomotion.velocity_wheeled` by subclassing robot_lab's wheeled velocity env.
-  - v1 asset from `robots/v1_wheeled_quad/build/model.xml`.
+- [x] Task for v1: the generic `RoboForge-Velocity-{Flat,Rough}-v1_wheeled_quad-v0` (P1.3), robot_lab's
+  wheeled velocity env with our robot.
+  - v1 asset from the built URDF (`robots/v1_wheeled_quad/build/v1_wheeled_quad.urdf`), per D-014.
   - Our P3 actuators.
   - Actions: 12 leg position targets + 4 wheel velocity targets.
 - [ ] Domain randomization: friction, mass and CoM offset, motor strength, kp/kd, delay, pushes; terrain curriculum.

@@ -48,6 +48,23 @@ def validation_conditions(cfg) -> None:
             setattr(ev, name, None)
 
 
+def static_conditions(cfg, num_envs: int) -> None:
+    """The asset's own numbers: validation conditions, plus every startup randomisation (mass,
+    material, CoM) and the reset gain randomisation switched off. The reset-joints event stays:
+    robot_lab's is deterministic (scale 1, velocity 0) and it is what writes the default pose at
+    reset; without it the joints start at 0 rad, outside the calf limit. Used by the spawn gates
+    and `rf inspect`."""
+    cfg.scene.num_envs = num_envs
+    validation_conditions(cfg)
+    ev = getattr(cfg, "events", None)
+    if ev is None:
+        return
+    for name in list(vars(ev)):
+        term = getattr(ev, name)
+        if term is not None and (getattr(term, "mode", None) == "startup" or name == "randomize_actuator_gains"):
+            setattr(ev, name, None)
+
+
 def tilted(robot, limit_deg: float = 60.0):
     """True where the base is tilted more than `limit_deg` from upright (a fall, measured directly)."""
     import math

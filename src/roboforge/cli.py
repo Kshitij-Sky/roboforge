@@ -12,6 +12,9 @@
     uv run rf adopt <run_dir> --experiment <name>   register a run trained without rf
     uv run rf check [robot ...]                 robot package readiness: BLOCKER / TRAINING / FIDELITY
     uv run rf build [robot ...]                 write build/<robot>.urdf (+ MJCF for parametric robots)
+    uv run rf inspect <robot> [--motor role=name ...] [--report]
+                                               the converted robot standing in Newton's viewer: stand
+                                               torque vs motor ratings, masses, motor picker, readiness
 
 <run> is "experiment/run_id", a run_id, or an experiment name (= its latest run).
 Training, playing and evaluating can run at the same time on one GPU (8 GB is enough for one
@@ -307,6 +310,26 @@ def cmd_build(a) -> int:
     return 0
 
 
+def cmd_inspect(a) -> int:
+    """Run the inspector in a child process; when its motor picker asks for a respawn (exit code
+    RESPAWN), relaunch it with the picked motors. Isaac Lab starts one simulation per process."""
+    from .inspector import RESPAWN
+    from .inspection import whatif_dir
+    from .model.package import load_package
+
+    base = [a.robot, "--physics", a.physics] + (["--report", "--seconds", str(a.seconds)] if a.report else [])
+    motors = list(a.motor)
+    req = whatif_dir(load_package(a.robot)) / "respawn.json"
+    while True:
+        req.unlink(missing_ok=True)
+        argv = base + [x for m in motors for x in ("--motor", m)]
+        rc = subprocess.call([sys.executable, "-m", "roboforge.inspector", *argv], cwd=R.REPO,
+                             env=R.env_for_subprocess())
+        if rc != RESPAWN or not req.exists():
+            return rc
+        motors = [f"{r}={n}" for r, n in json.loads(req.read_text(encoding="utf-8"))["motor"].items()]
+
+
 def cmd_check(a) -> int:
     from .model import check, package
 
@@ -334,6 +357,13 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("build", help="write a robot package's URDF (and MJCF) into its build/ folder")
     p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")
     p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("inspect", help="the converted robot standing in Newton's viewer, with stand torque vs motor ratings")
+    p.add_argument("robot"); p.add_argument("--physics", default="newton_mjwarp")
+    p.add_argument("--motor", action="append", default=[], metavar="ROLE=NAME",
+                   help="what-if: another catalog motor or preset for a role; robot.yaml is not changed")
+    p.add_argument("--report", action="store_true", help="no window: print the numbers and exit")
+    p.add_argument("--seconds", type=float, default=5.0, help="report mode: how long to stand")
+    p.set_defaults(fn=cmd_inspect)
     p = sub.add_parser("check", help="robot package readiness for Isaac Lab")
     p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")
     p.set_defaults(fn=cmd_check)

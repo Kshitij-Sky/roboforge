@@ -39,20 +39,11 @@ ACT_FIELDS = (
     "joint_names_expr", "effort_limit", "velocity_limit", "effort_limit_sim", "velocity_limit_sim",
     "saturation_effort", "stiffness", "damping", "armature", "friction",
 )
-QUIET_EVENTS = ("randomize_actuator_gains",)  # plus every startup event; pushes via validation_conditions
-
-
 def _quiet(n_envs: int):
     def hook(cfg):
-        from roboforge.isaac_session import validation_conditions
+        from roboforge.isaac_session import static_conditions
 
-        cfg.scene.num_envs = n_envs
-        validation_conditions(cfg)
-        ev = cfg.events
-        for name in list(vars(ev)):
-            term = getattr(ev, name)
-            if term is not None and (getattr(term, "mode", None) == "startup" or name in QUIET_EVENTS):
-                setattr(ev, name, None)
+        static_conditions(cfg, n_envs)
         cfg._gate_cfg = _cfg_dump(cfg)  # after the hook, before the sim mutates anything
 
     return hook

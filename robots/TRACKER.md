@@ -56,7 +56,7 @@ noise, polygon (convex-hull) wheel collision.
 | P1.1 | Motor catalog + Isaac Lab field mapping + `rf motors` | Presets rebuild robot_lab's actuator cfgs field for field (7 robots + G1 legs) | ✅ |
 | P1.2 | Robot package schema (`source/` + sidecar) + `rf check` (BLOCKER / TRAINING / FIDELITY) | v1 and a vendor URDF report correctly | ✅ |
 | P1.3 | `rf build`: URDF writer for v1, collision overrides, `articulation_cfg(robot)`, generic `RoboForge-Velocity-*-<robot>` task | **B2-W rebuilt through our package spawns with identical joint/actuator properties**; v1 spawns and holds its stand on both engines | ✅ 2026-12-03 (both gates on newton_mjwarp and ovphysx; see below) |
-| P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | ⬜ |
+| P1.4 | `rf inspect`: Newton GL on the converted model (collision/CoM/inertia/joints), motor picker, readiness list, stand-hold torque vs continuous/peak | Sky's visual check | 🟨 built 2026-12-03; waiting on Sky's check (see below) |
 | P1.5 | Sensor block: IMU / camera / LiDAR, any number of units, blank allowed, `off/log/on+dropout` per experiment | — | ⬜ |
 | P1.6 | SolidWorks import + `rf import-edits` (URDF-Forge edits → `overrides:`) | First export (N4) | ⬜ |
 
@@ -123,6 +123,40 @@ All values in the table are `[MEAS]`, from 4 envs and 250 steps of 20 ms, on 202
 - **Engine difference:** newton_mjwarp lets the hips splay about 25× more than ovphysx.
   - This is lateral wheel contact, the same area as the PhysX speed gap (G2.3).
   - To be pinned with a cylinder wheel collision override.
+
+## `rf inspect` (P1.4)
+
+- **`uv run rf inspect <robot>`** opens the robot that Isaac Lab trains in Newton's viewer:
+  the built URDF converted to USD, catalog actuators, robot_lab's flat task, one robot, zero
+  actions, randomisation off.
+  - Collision shapes, centres of mass and joint axes are on at start. Isaac Lab's own panel
+    toggles them and the inertia boxes.
+- **The "RoboForge inspect" panel:**
+  - stand load per joint against continuous and peak torque, as a mean over the last second;
+  - spawned body masses and inertias against the built URDF;
+  - a motor picker;
+  - the `rf check` list.
+- **Motor picker:**
+  - Choosing a motor shows an instant what-if against the measured stand torque.
+  - "Respawn with these motors" writes a copy of the package to `build/whatif/`, rebuilds it
+    and relaunches. `robot.yaml` is never written; the panel prints the line to change.
+  - Also from the command line: `--motor calf=robstride_04`.
+- **v1 mass caveat:** only the wheel motor's mass follows the catalog (`wheel_body_mass`).
+  The hip, thigh and knee motor masses are typed into `mass:`, so a swapped motor there
+  changes limits, armature and friction but not mass. The what-if says so.
+- **`--report`** prints the same numbers without a window.
+- **Massless placeholder links** (below 1e-6 kg `[CFG]`; B2-W has seven at about 4e-15 kg)
+  are not compared for inertia. The engine gives them a placeholder, and `rf check` already
+  reports them.
+
+| Robot | Worst stand load per role (zero actions) | Masses vs URDF |
+|---|---|---|
+| v1 | calf 25.6 N·m = 43% of 60 cont `[3P]`; hip 9.0 = 23% of 40; thigh 5.2 = 13% of 40; wheel ≈ 0 | 64.944 kg, every body ✅ |
+| v1, what-if knee = RS04 | calf 26.5 N·m = 66% of 40 cont `[3P]`, 22% of peak (knee motor mass not swapped) | ✅ |
+| B2-W (robot_lab settings) | thigh 60.4 N·m, calf 71.5 N·m = 30% / 22% of peak; no continuous rating (preset) | 82.420 kg, every body ✅ |
+
+Loads are `[MEAS]` in the sim on newton_mjwarp, 2026-12-03, at the estimated gains.
+- **Gate:** Sky's visual check of the window: model, overlays, panel, respawn.
 
 ## Motor catalog — `robots/motors.yaml`
 

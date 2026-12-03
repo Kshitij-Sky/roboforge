@@ -51,7 +51,7 @@ def _gl_viewer(unwrapped):
 CAMERA_OFFSET = (3.0, -3.0, 1.8)  # m, eye relative to the robot: front-right, above
 
 
-def _aim_camera(viz, robot, env: int = 0) -> None:
+def _aim_camera(viz, robot, env: int = 0, offset=CAMERA_OFFSET) -> None:
     """Point the viewer at one robot. Isaac Lab's default camera looks at the world origin, the
     middle of the terrain grid, while the terrain curriculum may place robot 0 on an edge tile."""
     if viz is None or not hasattr(viz, "set_camera_view"):
@@ -59,7 +59,7 @@ def _aim_camera(viz, robot, env: int = 0) -> None:
     from roboforge.isaac_session import as_torch
 
     p = [float(x) for x in as_torch(robot.data.root_pos_w)[env]]
-    viz.set_camera_view([p[i] + CAMERA_OFFSET[i] for i in range(3)], p)
+    viz.set_camera_view([p[i] + offset[i] for i in range(3)], p)
 
 
 def main(argv: list[str] | None = None) -> int:
