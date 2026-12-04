@@ -24,6 +24,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
 | Compare the fresh stairs run with the baseline | same command for both, e.g. `uv run rf eval b2w_stairs_mu1 --axis yaw --friction 0.5` and `uv run rf eval b2w_stairs --axis yaw --friction 0.5`; then `uv run rf compare` |
 | …at a known friction | `--friction 0.5` on `rf play` or `rf eval`: every contact at that μ. Default: the task's random 0.3–1.0 per body |
 | Side-by-side | `uv run rf compare <run> <run>` |
+| How a policy turns: per-wheel target, spin, torque, load, contact, sideslip; leg offsets | `uv run python scripts/turn_probe.py <run> [--physics newton_mjwarp] [--friction 0.5] [--cmds "0,0,1" "1,0,0.5"]`; saved to `<run>/eval/<checkpoint>_<physics>_turn.json` |
 
 **Rules that keep it unconfusing:**
 - An experiment file is edited freely. A **run** is frozen. Its manifest (`roboforge_run.json`)
@@ -73,15 +74,23 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | Experiment | Question it answers | Runs | Result |
 |---|---|---|---|
 | `b2w_flat_default` | How good is robot_lab's B2-W, unchanged, on Newton? | `unitree_b2w_flat/2026-11-12_19-47-06` (adopted, 1500 it) | Forward 0.5→4.17 m/s tracked (+4–8%), 0 falls; sideways from 0.5 m/s; **does not turn in place**; drives at ~20–25% speed on PhysX (benchmarks B4/B5) |
-| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
+| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | `20261204-095014` (2000 it, 2026-12-04, Sky's go; robot_lab's task unchanged). The 2026-11-12 attempt crashed at iteration 122 (benchmarks known issues) | ✅ **learns to turn**: yaw error 0.68 → 0.22 rad/s by 2000, where the same config on Newton stays at 0.68 `[MEAS]`; xy error 0.25. Turns 0.53 rad/s at a 1.0 command with skid-steer plus legs; the same checkpoint turns 0.33 rad/s on Newton at μ 1.0 (benchmarks B4, B5) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (started by Sky 2026-12-04) | 🟨 training; compare against `b2w_stairs_mu1` 9700 |
+| `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (Sky; stopped by Sky at 2000) | ⏹ **did not learn to turn**: yaw error 0.684–0.697 rad/s from iteration 200 to 1890, the never-turns level, same as the baseline `[MEAS]` (benchmarks B4) |
 | `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | `20261203-185231` (resumed at 200, trained to 9742; killed by a Windows-update reboot at 03:19 on 4 Dec). **Final: `model_9700.pt`** (Sky). The 0→203 run before it and the 9700→9841 resume after it (with 9800 and its yaw evals, numbers kept in benchmarks B4) were deleted 2026-12-04 (Sky; Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 `b2w_flat_default_physx` trained (Sky: run robot_lab's own task and find what differs).
+  - Config diff: our stairs task = robot_lab's rough task except terrain, ground friction, stance and the
+    mirror term; the PhysX and Newton flat runs differ only in the physics block `[CFG]`.
+  - PhysX learns to turn by ~1500 iterations; Newton never does. The PhysX policy turns on Newton too.
+    Numbers and how it turns: benchmarks B4 (revised) and B5.
+  - Fresh `b2w_stairs` stopped by Sky at 2000: no yaw.
+  - New `scripts/turn_probe.py`. `rf play`/`rf eval`/the probe on a PhysX run no longer need
+    `--physics ovphysx` on the command line (the early schema registration now follows the run's engine).
 - 2026-12-04 `b2w_stairs_mu1` cut down to its one useful run, `20261203-185231`, final 9700
   (Sky). Runs `20261203-183721` (0→203) and `20261204-060208` (9700→9841) are in the Recycle
   Bin. A run whose parent folder is gone keeps its own checkpoints (test). Tests 72/72.

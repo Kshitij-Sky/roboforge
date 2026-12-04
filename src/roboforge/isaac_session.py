@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib.metadata
+import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -100,6 +101,10 @@ def session(
     env_cfg_hook: Callable[[Any], None] | None = None,
     play_mode: bool = True,
 ) -> Iterator[Session]:
+    if "ovphysx" in physics:
+        # compat.py registers OVPhysX's schemas before robot_lab only when it sees ovphysx; the engine
+        # may come from a run's manifest rather than the command line (`rf play <physx run>`).
+        os.environ["ROBOFORGE_EARLY_PHYSX_SCHEMAS"] = "1"
     load_task_entry_points()
 
     from isaaclab.app import add_launcher_args, launch_simulation

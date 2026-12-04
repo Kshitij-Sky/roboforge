@@ -34,13 +34,13 @@ description pipeline (P1) has started.
 | # | Who | Action | Sub-tracker |
 |---|---|---|---|
 | 1 | Sky | Visually check the new `rf play` viewer and `rf eval` (commands in [experiments](experiments/TRACKER.md#workflow)); give feedback | [experiments](experiments/TRACKER.md) |
-| 2 | Sky | Say which training runs to start, if any: `b2w_flat_default_physx` (B5), `b2w_flat_realrange` (B4), `go2w_flat_default` | [experiments](experiments/TRACKER.md#experiments) |
+| 2 | Sky | Say which training runs to start, if any: `b2w_flat_realrange` (B4), `go2w_flat_default` | [experiments](experiments/TRACKER.md#experiments) |
 | 3 | Sky | Add what you have seen real B2-W / Go2-W do to `benchmarks/reference_robots.yaml` → `observed_by_sky` (`[OBS]`) | [benchmarks](benchmarks/TRACKER.md) |
 | 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Fresh `b2w_stairs` is training** (`20261204-074928`, started 2026-12-04). Watch `Metrics/base_velocity/error_vel_yaw` (the baseline never turns) and `Curriculum/terrain_levels` (baseline plateau 5.65), then compare with the frozen baseline `b2w_stairs_mu1` 9700 (commands in experiments) | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Decide the next yaw experiment.** robot_lab's B2-W learns to turn on PhysX by ~1500 iterations (yaw error 0.22) and never on Newton; the PhysX policy turns on Newton too (benchmarks B4). Options: stairs on PhysX; Newton with wider exploration (tests the noise lead); fine-tune on Newton from the PhysX policy. Watch it first: `uv run rf play b2w_flat_default_physx --envs 9` | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,14 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** PhysX training (Sky: run robot_lab's own task, find what differs).
+  - robot_lab's B2-W flat task, unchanged, learns to turn on PhysX (yaw error 0.68 → 0.22 by 2000)
+    and never on Newton. The configs differ only in the engine.
+  - The PhysX policy turns on Newton too (0.33 rad/s at μ 1.0), so Newton can turn the robot.
+    Correction: friction pinning was not the blocker. Details in benchmarks B4/B5.
+  - Fresh `b2w_stairs` stopped by Sky at 2000 (no yaw). New `scripts/turn_probe.py`; a PhysX run
+    plays and evaluates without `--physics ovphysx`.
 
 - **2026-12-04** Sky started the fresh `b2w_stairs` run (`20261204-074928`). The baseline
   `b2w_stairs_mu1` is now one run, `20261203-185231`, final 9700. The 0→203 run and the

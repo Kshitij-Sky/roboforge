@@ -16,7 +16,7 @@ Files in this folder:
 | B2 | Sustained (thermal) throughput | One ≥ 30 min run; compare first-quarter vs last-quarter steps/s | ✅ |
 | B3 | Training to a usable policy | Flat B2-W and Go2-W, time-boxed; record wall time to plateau | 🟨 B2-W flat (Newton) done; Go2-W ⬜ |
 | B4 | Capability vs real (`rf eval --axis forward\|lateral\|yaw`) | Command sweep up to the *real* top speed (slope/step tests later). "Real-range" variant `RoboForge-Velocity-Flat-B2W-RealRange-v0`: commands to 4.17 m/s, wheels 40 N·m `[U]` | ✅ default policy (valid re-run); real-range ⬜ |
-| B5 | Cross-engine | Train on `newton_mjwarp`, play on `ovphysx`, and the reverse | 🟨 NP done (fails to drive); PhysX-trained run in progress |
+| B5 | Cross-engine | Train on `newton_mjwarp`, play on `ovphysx`, and the reverse | ✅ NP fails to drive; PN drives and turns (2026-12-04) |
 
 **Benchmark robots:** Unitree B2-W (our class: 85 kg `[U]`) and Go2-W (18 kg `[U]`), with
 robot_lab v3.0.0 tasks unchanged.
@@ -253,6 +253,51 @@ trains it with, and at μ 1.0 its wheels are too weak to skid-steer.**
 - **Side finding:** on ovphysx the convex-hull wheel stalls even in a straight line at
   5 N·m (0.0 rad/s), where newton_mjwarp rolls at 3.6 rad/s.
 
+**Revised 2026-12-04, after a PhysX training run: friction pinning is not what stops Newton.
+Newton-trained policies never find the turn; Newton physics can do it.**
+- robot_lab's B2-W flat task, unchanged, trained on PhysX (`b2w_flat_default_physx/20261204-095014`,
+  2000 iterations, seed 42). Its config differs from the Newton run `unitree_b2w_flat/2026-11-12_19-47-06`
+  only in the physics block `[CFG]`. So on PhysX the robot's μ is 0.3–1.0; Newton pins it at 1.0.
+
+  | Iteration | 500 | 1000 | 1500 | 1999 |
+  |---|---|---|---|---|
+  | Yaw error, Newton (rad/s) | 0.683 | 0.693 | 0.674 | — |
+  | Yaw error, PhysX | 0.599 | 0.503 | 0.254 | 0.221 |
+  | xy error, Newton / PhysX (m/s) | 0.535 / 0.710 | 0.446 / 0.613 | 0.414 / 0.295 | — / 0.249 |
+  | Action std, Newton / PhysX | 1.45 / 2.78 | 1.37 / 2.57 | 1.31 / 1.20 | — / 1.02 |
+
+  All `[MEAS]`, 20-iteration means. A policy that never turns scores 0.68.
+- **The PhysX policy turns on Newton too** (`scripts/turn_probe.py`, checkpoint 1999, 32 robots per
+  command, 5 s window after 3 s, yaw rad/s `[MEAS]`):
+
+  | Engine, μ | cmd 0.5 | cmd 1.0 | 1 m/s + 0.5 rad/s |
+  |---|---|---|---|
+  | PhysX, task 0.3–1.0 | 0.200 | 0.533 | 0.273 |
+  | PhysX, 1.0 | 0.158 | 0.397 | 0.227 |
+  | PhysX, 0.5 | 0.250 | 0.716 | 0.287 |
+  | Newton, 1.0 (task) | 0.187 | 0.333 | 0.170 |
+  | Newton, 0.5 | 0.189 | 0.277 | 0.182 |
+
+  The Newton flat policy at the same commands: 0.008 / 0.018 / 0.021. Its wheel targets and leg
+  offsets at a 1.0 command match standing still: it ignores the yaw command.
+- **How it turns** (PhysX, task friction, cmd 1.0 → 0.53 rad/s):
+  - Skid-steer: left wheels back (targets −14 / −17 rad/s), right forward (+10 / +7); 6–10 N·m per
+    wheel, under the 20 N·m cap. Wheels slide sideways at 0.16–0.24 m/s.
+  - Hips twist the footprint: front −0.25 / −0.52 rad, rear +0.28 / +0.51 rad, so both front wheels
+    move right and both rear wheels left.
+  - Wheels in contact 74–90% of the time (100% standing); base 9 cm lower (0.619 → 0.533 m).
+- **Corrections:**
+  - The root cause above is overstated. Friction pinning does stop a legs-held, wheels-only turn at
+    μ 1.0, but a policy that uses its legs turns on Newton at μ 1.0 (0.33 rad/s), and μ 0.5 does not
+    improve that (0.28).
+  - My prediction that the friction fix gets yaw error below 0.68 was wrong: the fresh reach run on
+    Newton stayed at 0.684–0.697 to iteration 1890.
+- **What differs is training.** PhysX's exploration noise rose to 2.6–2.8 (wheels 3.7, ≈ ±18 rad/s
+  targets) while yaw error fell below 0.68 (from ~iteration 300); Newton's stayed at 1.3–1.5 (wheels
+  ~2.0). Why PPO widens the noise on PhysX is not established. Unconfirmed lead: PhysX's convex-hull
+  wheels bounce (in contact 77–92% even at 1 m/s straight, against 95–96% on Newton), so wheel noise
+  costs less tracking reward early in training.
+
 **Lateral motion works from 0.5 m/s.** robot_lab zeroes commands below 0.2 m/s in training, so
 small commands go nearly untracked.
 
@@ -290,8 +335,10 @@ Later eval files also record their full argv.
   wheel–ground contact (cylinder vs convex representation, contact softness) and drive semantics.
 - Gate G2.3 (constant-torque wheel test, both engines) is the controlled experiment that isolates
   this. Until it passes, **no wheeled policy is trusted on either engine alone**.
-- Next: a PhysX-trained policy played on Newton gives the PN direction, and tells us which engine
-  can learn to drive at all.
+- **PN (2026-12-04):** the PhysX-trained flat policy (`b2w_flat_default_physx`, 1999) drives on
+  Newton: 1.27 m/s at a 1.0 m/s command (1.14 on PhysX), and turns 0.33 rad/s at a 1.0 rad/s command
+  (0.53 on PhysX) `[MEAS]` (`scripts/turn_probe.py`). Transfer works PhysX → Newton, not Newton →
+  PhysX. Only PhysX has learned to turn (B4).
 
 ## Done
 
