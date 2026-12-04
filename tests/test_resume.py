@@ -78,3 +78,53 @@ def test_resume_missing_checkpoint(parent):
     d, _ = parent
     with pytest.raises(FileNotFoundError, match="model_1234"):
         cli.main(["resume", str(d), "--checkpoint", "1234", "--detach"])
+
+
+def _child(parent_dir, name, start, its, upstream=None):
+    """A run resumed from `upstream` (default: the fixture's parent) at iteration `start`."""
+    d = parent_dir.parent / name
+    d.mkdir()
+    for it in its:
+        (d / f"model_{it}.pt").write_bytes(b"")
+    m = json.loads((parent_dir / R.MANIFEST).read_text(encoding="utf-8"))
+    up = upstream or parent_dir
+    m.update(run_id=name, resumed_from={"run": f"b2w_stairs/{up.name}", "checkpoint": f"model_{start}.pt",
+                                        "iteration": start})
+    (d / R.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
+    return d
+
+
+def test_checkpoints_follow_the_resume_chain(parent):
+    d, _ = parent  # 0, 100, 4900, 4999
+    c = _child(d, "20261204-060208", 4900, (4900, 5000, 5100))
+    run = R.find_run(f"b2w_stairs/{c.name}")
+    assert run.dir == c and run.parent().dir == d
+    # the parent's 4999 came after the resume point: a branch this run abandoned
+    assert [i for i, _ in run.checkpoints()] == [0, 100, 4900, 5000, 5100]
+    assert run.checkpoint(100) == d / "model_100.pt" and run.owner_of(d / "model_100.pt").dir == d
+    assert run.checkpoint(4900) == c / "model_4900.pt"  # the newer copy of a duplicated iteration
+    assert run.checkpoint() == c / "model_5100.pt"
+    assert [i for i, _ in run.own_checkpoints()] == [4900, 5000, 5100]
+    assert run.chain() == "20261203-183721 -> 20261204-060208"
+    with pytest.raises(FileNotFoundError, match="model_4999.*chain 20261203-183721 -> 20261204-060208"):
+        run.checkpoint(4999)
+    # a third link resumed from the child at 5000: the parent still contributes only up to 4900
+    g = _child(d, "20261205-090000", 5000, (5000, 5100, 5200), upstream=c)
+    run = R.find_run(f"b2w_stairs/{g.name}")
+    assert run.dir == g
+    assert [(r.dir.name, u) for r, u in run.lineage()] == [
+        ("20261205-090000", None), ("20261204-060208", 5000), ("20261203-183721", 4900)]
+    assert [i for i, _ in run.checkpoints()] == [0, 100, 4900, 5000, 5100, 5200]
+    assert run.checkpoint(5100).parent == g
+
+
+def test_resume_from_an_ancestors_checkpoint_records_its_owner(parent):
+    d, launched = parent
+    c = _child(d, "20261204-060208", 4900, (4900, 5000))
+    assert cli.main(["resume", f"b2w_stairs/{c.name}", "--checkpoint", "100", "--iterations", "50", "--detach"]) == 0
+    cmd, _ = launched[0]
+    assert cmd[cmd.index("--checkpoint") + 1] == str(d / "model_100.pt")
+    new = max((p for p in d.parent.iterdir() if p not in (d, c)), key=lambda p: p.name)
+    m = json.loads((new / R.MANIFEST).read_text(encoding="utf-8"))
+    assert m["resumed_from"] == {"run": "b2w_stairs/20261203-183721", "checkpoint": "model_100.pt", "iteration": 100}
+    assert m["max_iterations"] == 150

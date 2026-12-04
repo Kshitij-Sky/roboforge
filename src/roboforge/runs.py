@@ -12,6 +12,15 @@ Editing an experiment or the task code never touches a run that already exists: 
 training has already imported its config, and every later play/eval of that run re-applies the
 overrides frozen in its manifest. ``code_drift()`` warns when the code has moved since launch.
 
+**Resume chains.** ``rf resume`` trains into a new run folder, and its manifest records
+``resumed_from`` (parent run, checkpoint, iteration). Checkpoint lookup follows that chain, so
+a resumed run behaves as one training: ``checkpoint(4700)`` finds ``model_4700.pt`` in the
+ancestor that saved it. An ancestor contributes only checkpoints up to the iteration its child
+resumed from, the weights that led to this run. Later checkpoints of an ancestor belong to a
+branch this run abandoned. Folders stay separate and are never rewritten: a resume from an
+earlier checkpoint cannot overwrite the later ones, and each folder keeps the manifest, code
+patch and configs of the process that trained it.
+
 No Isaac Lab import here — usable from any Python.
 """
 
@@ -121,13 +130,54 @@ class Run:
     def experiment(self) -> str:
         return self.manifest.get("experiment", self.dir.parent.name)
 
-    def checkpoints(self) -> list[tuple[int, Path]]:
+    def own_checkpoints(self) -> list[tuple[int, Path]]:
+        """Checkpoints saved in this run's folder only."""
         out = []
         for p in self.dir.glob("model_*.pt"):
             m = re.match(r"model_(\d+)\.pt$", p.name)
             if m:
                 out.append((int(m.group(1)), p))
         return sorted(out)
+
+    def parent(self) -> Run | None:
+        """The run this one was resumed from, if its folder still exists."""
+        rf = self.manifest.get("resumed_from") or {}
+        if not rf.get("run"):
+            return None
+        d = self.dir.parent.parent / rf["run"]
+        if (d / MANIFEST).exists():
+            return Run(d, json.loads((d / MANIFEST).read_text(encoding="utf-8")))
+        try:
+            return find_run(rf["run"])
+        except LookupError:
+            return None
+
+    def lineage(self) -> list[tuple[Run, int | None]]:
+        """This run, then the runs it resumed from (newest first), each with the last iteration
+        that belongs to this run's history (None = all of it)."""
+        out, run, upto, seen = [], self, None, set()
+        while run is not None and run.id not in seen:
+            seen.add(run.id)
+            out.append((run, upto))
+            it = (run.manifest.get("resumed_from") or {}).get("iteration")
+            if it is not None:
+                upto = int(it) if upto is None else min(upto, int(it))
+            run = run.parent()
+        return out
+
+    def chain(self) -> str:
+        """'oldest @0-200 -> ... -> this', the run folders this training's history spans."""
+        return " -> ".join(r.dir.name for r, _ in reversed(self.lineage()))
+
+    def checkpoints(self) -> list[tuple[int, Path]]:
+        """Every checkpoint in this run's history, across its resume chain (oldest first). Where
+        two folders hold the same iteration (a resume saves its start again), the newer one wins."""
+        merged: dict[int, Path] = {}
+        for run, upto in reversed(self.lineage()):
+            for i, p in run.own_checkpoints():
+                if upto is None or i <= upto:
+                    merged[i] = p
+        return sorted(merged.items())
 
     def checkpoint(self, which: str | int = "latest") -> Path:
         ck = self.checkpoints()
@@ -139,13 +189,21 @@ class Run:
         for i, p in ck:
             if i == it:
                 return p
-        raise FileNotFoundError(f"{self.id}: no model_{it}.pt (have {[i for i, _ in ck]})")
+        raise FileNotFoundError(f"{self.id}: no model_{it}.pt (have {_iters(ck)}; chain {self.chain()})")
+
+    def owner_of(self, checkpoint: Path) -> Run:
+        """The run in this run's chain that saved ``checkpoint``: its manifest is the one that
+        rebuilds the environment that checkpoint trained in."""
+        for run, _ in self.lineage():
+            if run.dir == checkpoint.parent:
+                return run
+        return self
 
     def status(self) -> str:
         pid = self.manifest.get("pid")
         if pid and _pid_alive(pid) and (dt.datetime.now().timestamp() - self._log_mtime()) < 600:
             return "running"
-        ck = self.checkpoints()
+        ck = self.own_checkpoints()
         target = self.manifest.get("max_iterations")
         if ck and target and ck[-1][0] >= target - 1:
             return "done"
@@ -171,6 +229,14 @@ class Run:
         """Everything a play/eval needs to rebuild this run's environment exactly."""
         m = self.manifest
         return [*m.get("overrides", []), *m.get("ordering_overrides", [])]
+
+
+def _iters(ck: list[tuple[int, Path]]) -> str:
+    """Checkpoint iterations, compact: '0, 100 ... 9800 (98 checkpoints)'."""
+    its = [i for i, _ in ck]
+    if len(its) <= 8:
+        return str(its)
+    return f"{its[0]}, {its[1]} ... {its[-1]} ({len(its)} checkpoints)"
 
 
 def _pid_alive(pid: int) -> bool:

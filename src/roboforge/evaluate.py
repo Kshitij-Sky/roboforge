@@ -43,7 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     run = find_run(a.run)
     m = run.manifest
     physics = a.physics or m["physics"]
-    model = run.checkpoint(a.checkpoint)
+    model = run.checkpoint(a.checkpoint)  # anywhere in the run's resume chain
+    run = run.owner_of(model)  # rebuild with, and file the result under, the run that saved it
+    m = run.manifest
     axis = {"forward": 0, "lateral": 1, "yaw": 2}[a.axis]
     speeds = a.speeds or ([0.25, 0.5, 1.0, 1.5] if a.axis == "yaw" else [0.5, 1.0, 1.5, 2.0, 3.0])
     unit = "rad/s" if a.axis == "yaw" else "m/s"

@@ -81,10 +81,13 @@ def main(argv: list[str] | None = None) -> int:
     run = find_run(a.run)
     m = run.manifest
     physics = a.physics or m["physics"]
-    model = run.checkpoint(a.checkpoint)
-    drift = code_drift(run)
+    model = run.checkpoint(a.checkpoint)  # anywhere in the run's resume chain
+    src = run.owner_of(model)  # its manifest rebuilds the environment this checkpoint trained in
+    drift = code_drift(src)
     vmax = a.vmax or _guess_vmax(m["task"])
     print(f"[rf play] {run.id}  {model.name}  trained on {m['physics']}, playing on {physics}")
+    if src is not run:
+        print(f"[rf play] {model.name} is in {src.id} (resume chain {run.chain()})")
     for d in drift:
         print(f"[rf play] WARNING code drift: {d}")
 
@@ -110,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         scene_info["blind"] = getattr(cfg.scene, "height_scanner", None) is None
         scene_info["task_grid"] = a.terrain == "flat" and getattr(cfg.scene.terrain, "terrain_type", "") == "generator"
 
-    with session(m["task"], model, physics=physics, overrides=run.play_args(), viz="newton_gl", env_cfg_hook=hook) as s:
+    with session(m["task"], model, physics=physics, overrides=src.play_args(), viz="newton_gl", env_cfg_hook=hook) as s:
         u = s.unwrapped
         term = u.command_manager.get_term("base_velocity")
         robot = u.scene["robot"]
@@ -128,9 +131,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         _aim_camera(viz, robot)
 
-        ck_names = lambda: [p.name for _, p in run.checkpoints()]  # noqa: E731
+        ck_paths = lambda: {p.name: p for _, p in run.checkpoints()}  # whole resume chain  # noqa: E731
         st = {
-            "vx": 0.0, "vy": 0.0, "wz": 0.0, "names": ck_names(), "ckpt": model.name,
+            "vx": 0.0, "vy": 0.0, "wz": 0.0, "paths": ck_paths(), "ckpt": model.name,
             "pending": {}, "readout": [], "kb": True, "kb_speed": min(1.0, vmax), "kb_yaw": 1.0,
             "follow": False,
         }
@@ -163,13 +166,13 @@ def main(argv: list[str] | None = None) -> int:
                 st["pending"]["camera"] = True
             imgui.same_line()
             _, st["follow"] = imgui.checkbox("Follow robot", st["follow"])
-            names = st["names"]
+            names = list(st["paths"])
             idx = names.index(st["ckpt"]) if st["ckpt"] in names else len(names) - 1
             changed, idx = imgui.combo("Checkpoint", idx, names)
             if changed and names:
                 st["pending"]["checkpoint"] = names[idx]
             if imgui.button("Refresh checkpoints"):
-                st["names"] = ck_names()
+                st["paths"] = ck_paths()
             for line in st["readout"]:
                 imgui.text(line)
 
@@ -182,9 +185,14 @@ def main(argv: list[str] | None = None) -> int:
             t0 = time.time()
             todo, st["pending"] = st["pending"], {}
             if "checkpoint" in todo:
-                s.load(run.dir / todo["checkpoint"])
+                path = st["paths"][todo["checkpoint"]]
+                s.load(path)
                 st["ckpt"] = todo["checkpoint"]
-                print(f"[rf play] loaded {todo['checkpoint']}")
+                print(f"[rf play] loaded {todo['checkpoint']} from {path.parent.name}")
+                if run.owner_of(path).play_args() != src.play_args():
+                    print("[rf play] WARNING: that checkpoint trained with different settings than the "
+                          f"environment on screen; for a faithful replay: rf play {run.id} --checkpoint "
+                          f"{todo['checkpoint'].split('_')[1].split('.')[0]}")
             if todo.get("reset"):
                 u.reset()
                 obs, falls = s.env.get_observations(), 0

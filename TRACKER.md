@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Claude | `b2w_stairs` stopped at checkpoint 9800: it climbs but **never turns** (0.00 rad/s). Diagnose why B2-W can't skid-steer in sim (G2.3, no training), then propose a fine-tune from 9800 | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Decide the B2-W yaw fix.** Root cause found: Newton pins wheel friction at 1.0 (max of the two shapes), where robot_lab's 20 N·m wheels cannot skid-steer; on PhysX robot_lab trains at 0.3–1.0. Proposal: ground μ 0.3 on Newton (reproduces robot_lab's distribution), then fine-tune from 9800 | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,18 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Root cause of B2-W not turning, found with no training (benchmarks B4).
+  - An in-place turn needs ≈ 19 N·m per wheel at μ 1.0 `[EST]`. robot_lab's wheels give
+    1 N·m per rad/s of speed error, capped at 20 N·m `[CFG]`.
+  - Newton takes the larger of the two friction values, so every env trains at μ 1.0.
+    robot_lab, on PhysX, trains at 0.3–1.0.
+  - With the legs held, μ 0.5 turns at 0.96 / 1.81 rad/s where μ 1.0 gives 0.24 / 0.55 `[MEAS]`.
+  - robot_lab's own Newton port reports weak B2-W in-place yaw too.
+  - Correction: the earlier probe's "legs held" was zero leg action, a squat. Its "lower μ
+    does not help" is retracted.
+  - Resume chains: `rf play/eval/resume` find checkpoints in any folder of a run's chain, so
+    `--checkpoint 4700` works from the latest run.
 
 - **2026-12-04** `b2w_stairs` stopped at checkpoint 9800 (Sky).
   - A Windows-update reboot at 03:19 had killed it at 9742; Sky resumed it from 9700.

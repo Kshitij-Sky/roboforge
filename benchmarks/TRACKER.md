@@ -173,21 +173,66 @@ Run by Sky, 2026-11-13. Policy: B2-W flat, robot_lab defaults, Newton, 1 500 ite
   - A policy that never turns would score 0.68 rad/s and about 29% of the yaw reward `[EST]`
     (heading P-gain 0.5, ±1 rad/s cap). Measured: 25%.
   - Exploration has not collapsed: action std is 1.1–1.6 on the legs and 2.2 on the wheels.
-- **Open-loop skid-steer, legs held at the default pose** (`scripts/yaw_probe.py`, flat
-  ground, 3 s, `[MEAS]`): right wheels forward and left wheels back turns the robot at
+- **Open-loop skid-steer, ~~legs held at the default pose~~ legs at zero action** (retracted
+  wording, see the root cause below: the robot squatted, 17.6° tilt) (`scripts/yaw_probe.py`,
+  flat ground, 3 s, `[MEAS]`): right wheels forward and left wheels back turns the robot at
   ≤ 0.2 rad/s.
   - This holds on both engines, with polygon or cylinder wheels, wheel damping 1–20, and
     friction 0.3–1.0. At μ 0.3 some turns go the wrong way.
-  - In most turn tests one side's wheels carry about 0.1 N·m, as if unloaded. Not explained yet.
+  - In most turn tests one side's wheels carry about 0.1 N·m, as if unloaded. *(Explained below:
+    a turn rocks the stance onto one diagonal and the unloaded wheels spin free.)*
   - Cylinder wheels (r 0.114 m, w 0.050 m `[URDF]` mesh extents) do fix straight-line slip on
     newton_mjwarp: 2.5 m/s at a 30 rad/s target, against 0.34 m/s with the convex hull.
 - **Reading:** in this sim B2-W cannot turn on its wheels alone, so turning would need the
   legs, and PPO has not found that.
-  - Newton combines friction by max (#8869), so robot_lab's 0.3–1.0 wheel-friction
-    randomisation is pinned at the ground's 1.0. Lower μ alone did not unlock turning.
-- **Next, no training needed:** explain the unloaded side and check skid-steer feasibility
-  against wheelbase, track and μ (G2.3). Then fine-tune from 9800, which keeps the same
-  observations and actions, with more pure-yaw commands and a higher yaw weight.
+  - Newton combines friction by max, so robot_lab's 0.3–1.0 wheel-friction randomisation is
+    pinned at the ground's 1.0. ~~Lower μ alone did not unlock turning.~~ Retracted: measured
+    in the squat. With the legs held, it does (below).
+
+**Root cause, 2026-12-04 (no training): on Newton, B2-W never gets the friction robot_lab
+trains it with, and at μ 1.0 its wheels are too weak to skid-steer.**
+- **An in-place turn is torque-limited.** Coulomb estimate per wheel:
+  τ = μ·N·r·L/√(L²+T²) = 1.0 × 202 N × 0.114 m × 0.65/0.78 ≈ **19 N·m** `[EST]`.
+  - Inputs: N from 82.4 kg `[URDF]`; r 0.114 m `[URDF]`; wheel-centre wheelbase L 0.65 m and
+    track T 0.43 m in the held stance `[MEAS]`.
+  - robot_lab's wheel drive gives 1.0 N·m per rad/s of speed error, capped at 20 N·m `[CFG]`.
+    So a turn at μ 1.0 needs ≥ 19 rad/s of speed error on every wheel, which is the cap.
+- **Newton pins μ at 1.0.** It takes the larger of the two shapes' friction
+  (`newton/_src/solvers/mujoco/kernels.py`, `contact_params`: `wp.max`), and the ground is 1.0.
+  - robot_lab samples the robot's μ from 0.3–1.0 and sets the ground to 1.0 with *multiply*:
+    on PhysX that is μ 0.3–1.0 (needs ≈ 6–19 N·m `[EST]`), so many envs can turn with ordinary
+    actions. On Newton every env is at 1.0.
+  - Isaac Lab's Newton event samples one μ per shape from `static_friction_range`; the dynamic
+    range is ignored.
+- **Measured, legs held** (probe-only leg gains kp 1000, kd 40: leg error 0.04 rad, tilt
+  ≤ 0.5°, no body touching the ground; newton_mjwarp, robot_lab wheel gains, yaw rad/s `[MEAS]`):
+
+  | Wheels R / L | μ 1.0 (training) | μ 0.5 | robot 0.5, ground 1.0 |
+  |---|---|---|---|
+  | ±5 rad/s | 0.007 (stalled at 5 N·m) | 0.007 (needs ≈ 10 N·m) | 0.007 |
+  | ±15 rad/s | 0.24 | **0.96** | 0.23 |
+  | ±30 rad/s | 0.55 | **1.81** | 0.58 |
+
+  - The last column matches μ 1.0: the robot's own friction has no effect on Newton.
+  - At μ 1.0, wheel damping 5 gives 0.44–0.81 rad/s and damping 5 with a 40 N·m cap gives up
+    to 1.28, which is torque again. At ±30 rad/s these runs tip over: the stiff probe legs
+    make a rigid table that rocks onto one diagonal (one wheel's load falls to 7–30 N). The
+    0.1 N·m wheels above are this effect.
+- **The rewards are not the cause.** `stand_still`, `joint_pos_penalty` and
+  `feet_contact_without_cmd` gate on the norm of the whole command, yaw included, so a pure-yaw
+  command counts as moving. `joint_pos_penalty` (−1.0) does keep the legs near the default pose
+  always, so turning has to come from the wheels.
+- **robot_lab:** its own Newton backend ([PR #121](https://github.com/fan-ziqi/robot_lab/pull/121),
+  merged 2026-10-20) lists "B2W in-place yaw tracking is weak" as a known limitation, with
+  no cause given. On PhysX, robot_lab's default, B2-W policies do turn: rl_sar deploys one with
+  yaw on the stick. So this is a Newton problem, not one in robot_lab's normal setup.
+- **Proposed fix (not applied; Sky's call):** on Newton, set the ground's μ to 0.3, the bottom
+  of the robot's range. Then max(robot μ, 0.3) = robot μ, which is robot_lab's PhysX
+  distribution exactly. Then fine-tune from 9800 (same observations and actions).
+  - Prediction, not yet shown: yaw error drops below 0.68 rad/s, the level of a policy that
+    never turns.
+- **Side finding:** on ovphysx the convex-hull wheel stalls even in a straight line at
+  5 N·m (0.0 rad/s), where newton_mjwarp rolls at 3.6 rad/s.
 
 **Lateral motion works from 0.5 m/s.** robot_lab zeroes commands below 0.2 m/s in training, so
 small commands go nearly untracked.

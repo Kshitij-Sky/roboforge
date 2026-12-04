@@ -73,12 +73,13 @@ def cmd_resume(a) -> int:
 
     Isaac Lab's trainer loads the checkpoint's policy, value function, optimizer state and
     iteration counter, then trains N more iterations into a NEW run folder (the parent stays
-    frozen). Not in the checkpoint: the terrain curriculum. Robots restart at the task's
-    starting row and climb back up.
+    frozen). Checkpoint lookup follows the chain, so the new run still finds every earlier
+    checkpoint (``runs.Run.checkpoints``). Not in the checkpoint: the terrain curriculum. Robots
+    restart at the task's starting row and climb back up.
     """
-    parent = R.find_run(a.run)
+    ckpt = R.find_run(a.run).checkpoint(a.checkpoint)  # anywhere in the run's resume chain
+    parent = R.find_run(a.run).owner_of(ckpt)  # the run that saved it: its settings, its id
     m = parent.manifest
-    ckpt = parent.checkpoint(a.checkpoint)
     start = int(ckpt.stem.split("_")[1])
     iters = a.iterations or int(m.get("iterations_added") or m.get("max_iterations") or 0)
     if iters <= 0:
@@ -191,6 +192,9 @@ def cmd_runs(a) -> int:
               f"{(ck[-1][0] if ck else '-'):>6}  {ev_s}")
         if r.manifest.get("note"):
             print(f"{'':40s} note: {r.manifest['note']}")
+        if r.manifest.get("resumed_from"):
+            span = f"{ck[0][0]}-{ck[-1][0]}" if ck else "-"
+            print(f"{'':40s} chain: {r.chain()} ({len(ck)} checkpoints, {span})")
     return 0
 
 
