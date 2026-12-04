@@ -10,6 +10,11 @@ Neighbouring tiles meet at ground level, so crossing tiles means going down one 
 the next. Wherever a preset has both stairs_up and stairs_down, they alternate tile by tile in
 a checkerboard (roboforge.terrain_gen), so pits and pyramids sit next to each other.
 
+Stair size: the riser follows difficulty (``STEP_HEIGHT_M``); each tile also draws a random value
+within its row's band, so risers differ tile to tile. The tread is drawn per tile from
+``STEP_WIDTH_M``. Within one flight every step is the same, like a real stair (US codes allow
+3/8 in of variation in a flight).
+
 Two users:
   * ``apply(cfg, name, difficulty)``: playback (`rf play --terrain ...`). Fixed difficulty, a
     rows x cols grid (default 5 x 5 = 40 m x 40 m), every tile type laid out in columns.
@@ -30,7 +35,8 @@ PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "st
 
 TILE_M = 8.0                  # [CFG] Isaac Lab ROUGH_TERRAINS_CFG tile size
 STEP_HEIGHT_M = (0.05, 0.25)  # [CFG] riser height across difficulty 0 -> 1 (robot_lab: 0.05-0.23)
-STEP_WIDTH_M = 0.30           # [CFG] tread depth (robot_lab)
+STEP_WIDTH_M = (0.20, 0.40)   # [CFG] tread depth, uniform per tile. Sky 2026-12-04: margin either side of
+#                               real stairs (code minimums 0.254 m IRC, 0.279 m IBC [3P]). robot_lab: 0.30 fixed
 PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 
 
@@ -38,8 +44,8 @@ def _recipes() -> dict:
     """name -> factory for one sub-terrain cfg (proportion set later)."""
     from isaaclab import terrains as tg
 
-    stairs = dict(step_height_range=STEP_HEIGHT_M, step_width=STEP_WIDTH_M, platform_width=PLATFORM_M,
-                  border_width=1.0, holes=False)
+    stairs = dict(step_height_range=STEP_HEIGHT_M, step_width=sum(STEP_WIDTH_M) / 2, platform_width=PLATFORM_M,
+                  border_width=1.0, holes=False)  # step_width is redrawn per tile by the generator
     slope = dict(slope_range=(0.0, 0.6), platform_width=PLATFORM_M, border_width=0.25)  # 0.6 = ~31 deg
     return {
         "flat": lambda: tg.MeshPlaneTerrainCfg(proportion=1.0),
@@ -97,7 +103,7 @@ def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, f
         size=(TILE_M, TILE_M), border_width=20.0, num_rows=rows, num_cols=cols,
         horizontal_scale=0.1, vertical_scale=0.005, slope_threshold=0.75, use_cache=False,
         curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix),
-        alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None,
+        alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None, step_width_range=STEP_WIDTH_M,
     )
 
 

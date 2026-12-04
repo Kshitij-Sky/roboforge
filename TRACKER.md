@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Fine-tune `b2w_stairs` from 9800 for yaw** (friction fix is in): `uv run rf resume b2w_stairs --checkpoint 9800 --iterations 3000 --detach --note "friction fix: learn yaw"`. Watch `Metrics/base_velocity/error_vel_yaw` fall below 0.65; then `uv run rf eval b2w_stairs --axis yaw --friction 0.5` | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Decide the front-reach stance** before the B2-W fine-tune: front wheel centre at the body's front face (thigh 0.80 → 0.53 rad, calf −1.50 → −1.46 rad `[WB]`) as a new task variant, warm-started from 9800 with the default-pose shift absorbed into the checkpoint. Friction fix and random treads are already in the task | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,9 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Stair treads now drawn per tile, 0.20–0.40 m (Sky), in training and playback.
+  robot_lab had 0.30 m on every tile. Risers already varied per tile.
 
 - **2026-12-04** Friction fix applied (Sky's go): the ground is now 0.3 with combine mode max,
   so a contact has the robot's randomised 0.3–1.0 on Newton as on PhysX.

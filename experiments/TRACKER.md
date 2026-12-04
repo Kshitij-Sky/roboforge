@@ -75,11 +75,17 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky to fix yaw). Latest checkpoint **9800**. Sky: behaves well, but **does not turn**: yaw 0.00 rad/s at every command. Root cause: Newton pins wheel friction at 1.0, where B2-W's 20 N·m wheels cannot skid-steer (benchmarks B4, root cause 2026-12-04). Friction fix in the task since 2026-12-04 | ⏸ fine-tune from 9800 on Sky's go |
+| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky to fix yaw). Latest checkpoint **9800**. Sky: behaves well, but **does not turn**: yaw 0.00 rad/s at every command. Root cause: Newton pins wheel friction at 1.0, where B2-W's 20 N·m wheels cannot skid-steer (benchmarks B4, root cause 2026-12-04). Friction fix and random treads (0.20–0.40 m per tile) in the task since 2026-12-04 | ⏸ fine-tune waits on the front-reach pose decision |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 Stair treads drawn per tile, 0.20–0.40 m `[CFG]` (Sky: margin either side of the
+  0.254 m IRC / 0.279 m IBC minimums `[3P]`); robot_lab's 0.30 m was fixed on every tile.
+  - Risers were already random per tile within their row's band (5–25 cm across rows).
+  - Every step within one flight stays the same, as on a real stair.
+  - Training and playback grids both. Tests 67/67: per-tile draw, same seed gives the same
+    grid, the mesh follows the tread.
 - 2026-12-04 Friction fix: robot_lab's 0.3–1.0 robot friction is now the contact friction on
   Newton too (ground 0.3, combine max), in the stairs and generic tasks. `--friction` on
   `rf play`/`rf eval`. Tests 64/64.
