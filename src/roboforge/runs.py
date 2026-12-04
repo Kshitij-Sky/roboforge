@@ -220,12 +220,16 @@ class Run:
         return parse_log(self.dir / "train.log")
 
     def evals(self) -> list[dict]:
+        """`rf eval` sweep results in this run's eval folder. Other files there (turn-probe reports from
+        scripts/turn_probe.py) have no sweep rows or headline and are skipped."""
         out = []
         for p in sorted((self.dir / "eval").glob("*.json")):
             try:
-                out.append(json.loads(p.read_text(encoding="utf-8")))
+                e = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
-                pass
+                continue
+            if "max_tracked_speed_mps" in e and "rows" in e:
+                out.append(e)
         return out
 
     def play_args(self) -> list[str]:

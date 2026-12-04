@@ -184,7 +184,8 @@ def cmd_runs(a) -> int:
         ck = r.checkpoints()
         ev = r.evals()
         last_ev = ev[-1] if ev else None
-        ev_s = (f"{_fmt(last_ev['max_tracked_speed_mps'])}/{_fmt(last_ev['real_rated_max_speed_mps'])} m/s "
+        unit = (last_ev or {}).get("unit", "m/s")  # a yaw sweep is in rad/s
+        ev_s = (f"{_fmt(last_ev['max_tracked_speed_mps'])}/{_fmt(last_ev.get('real_rated_max_speed_mps'))} {unit} "
                 f"({last_ev['physics']}, {last_ev['checkpoint']})") if last_ev else "-"
         it = f"{m.get('iteration', '-')}/{r.manifest.get('max_iterations', '?')}"
         print(f"{r.id:40s} {r.status():8s} {r.manifest.get('physics', '?'):14s} {it:>11s} "
@@ -246,7 +247,8 @@ def cmd_compare(a) -> int:
         rows.append((k, vals))
     for r_i, r in enumerate(rs):
         for e in r.evals():
-            mu = f" mu {e['friction']:g}" if e.get("friction") is not None else ""
+            f = e.get("friction")  # a number, or "task randomisation"
+            mu = f" mu {f:g}" if isinstance(f, (int, float)) else ""
             label = f"eval {e['checkpoint']} {e.get('axis', 'forward')}{mu} on {e['physics']}"
             vals = ["-"] * len(rs)
             vals[r_i] = " ".join(f"{row['cmd_mps']:g}->{row['achieved_mps']:.2f}" for row in e["rows"])
