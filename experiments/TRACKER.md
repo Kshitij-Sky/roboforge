@@ -76,12 +76,15 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | — | ⬜ waiting for Sky's go; compare against `b2w_stairs_mu1` 9700 |
-| `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky). **Final: `20261203-185231/model_9700.pt`** (Sky), where the run ended; 9800 deleted (Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
+| `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (started by Sky 2026-12-04) | 🟨 training; compare against `b2w_stairs_mu1` 9700 |
+| `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | `20261203-185231` (resumed at 200, trained to 9742; killed by a Windows-update reboot at 03:19 on 4 Dec). **Final: `model_9700.pt`** (Sky). The 0→203 run before it and the 9700→9841 resume after it (with 9800 and its yaw evals, numbers kept in benchmarks B4) were deleted 2026-12-04 (Sky; Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 `b2w_stairs_mu1` cut down to its one useful run, `20261203-185231`, final 9700
+  (Sky). Runs `20261203-183721` (0→203) and `20261204-060208` (9700→9841) are in the Recycle
+  Bin. A run whose parent folder is gone keeps its own checkpoints (test). Tests 72/72.
 - 2026-12-04 Fresh stairs recipe (Sky: fresh run rather than a fine-tune).
   - The old runs are now `b2w_stairs_mu1`, with folder and manifests renamed. Final checkpoint:
     `20261203-185231/model_9700.pt`, where that run ended. `model_9800.pt` went to the Recycle Bin.

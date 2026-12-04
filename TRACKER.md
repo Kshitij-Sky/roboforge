@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the fresh `b2w_stairs` run** (friction fix, random treads, front-reach stance): `uv run rf train b2w_stairs --detach --note "fresh: friction fix, treads 0.20-0.40, front reach"`. Then compare with the frozen baseline `b2w_stairs_mu1` 9700 (commands in experiments) | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Fresh `b2w_stairs` is training** (`20261204-074928`, started 2026-12-04). Watch `Metrics/base_velocity/error_vel_yaw` (the baseline never turns) and `Curriculum/terrain_levels` (baseline plateau 5.65), then compare with the frozen baseline `b2w_stairs_mu1` 9700 (commands in experiments) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,10 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Sky started the fresh `b2w_stairs` run (`20261204-074928`). The baseline
+  `b2w_stairs_mu1` is now one run, `20261203-185231`, final 9700. The 0→203 run and the
+  9700→9841 resume are in the Recycle Bin (Sky).
 
 - **2026-12-04** Fresh stairs recipe ready (Sky chose a fresh run over a fine-tune). Not started.
   - The old runs are now the frozen baseline `b2w_stairs_mu1`, final checkpoint `20261203-185231/model_9700.pt`.

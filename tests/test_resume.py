@@ -129,3 +129,15 @@ def test_resume_from_an_ancestors_checkpoint_records_its_owner(parent):
     m = json.loads((new / R.MANIFEST).read_text(encoding="utf-8"))
     assert m["resumed_from"] == {"run": "b2w_stairs/20261203-183721", "checkpoint": "model_100.pt", "iteration": 100}
     assert m["max_iterations"] == 150
+
+
+def test_a_deleted_ancestor_leaves_the_run_its_own_checkpoints(parent):
+    d, _ = parent
+    c = _child(d, "20261204-060208", 100, (100, 200, 300))
+    for p in d.iterdir():  # Sky deletes the parent run folder
+        p.unlink()
+    d.rmdir()
+    run = R.find_run(f"b2w_stairs/{c.name}")
+    assert run.parent() is None and run.chain() == c.name
+    assert [i for i, _ in run.checkpoints()] == [100, 200, 300]
+    assert run.checkpoint() == c / "model_300.pt" and run.owner_of(c / "model_100.pt").dir == c
