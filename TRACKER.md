@@ -41,7 +41,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the PhysX stairs run** (10 000 iterations, ≈ 14 h): `uv run rf train b2w_stairs_physx --detach --note "stairs on PhysX, 10k"`. TensorBoard: `uv run tensorboard --logdir logs/rsl_rl` | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **PhysX stairs run is training** (`b2w_stairs_physx/20261204-114306`, 10 000 iterations, ETA ≈ 12 h from 11:43). TensorBoard: `uv run tensorboard --logdir logs/rsl_rl`; play and eval commands in experiments | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board

@@ -79,11 +79,14 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
 | `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (Sky; stopped by Sky at 2000) | ⏹ **did not learn to turn**: yaw error 0.684–0.697 rad/s from iteration 200 to 1890, the never-turns level, same as the baseline `[MEAS]` (benchmarks B4) |
 | `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | `20261203-185231` (resumed at 200, trained to 9742; killed by a Windows-update reboot at 03:19 on 4 Dec). **Final: `model_9700.pt`** (Sky). The 0→203 run before it and the 9700→9841 resume after it (with 9800 and its yaw evals, numbers kept in benchmarks B4) were deleted 2026-12-04 (Sky; Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
-| `b2w_stairs_physx` | Sky 2026-12-04: the stairs policy on PhysX, 10 000 iterations, because only PhysX has learned to turn (benchmarks B4). Same task as `b2w_stairs`: front-reach stance, risers 0.05–0.25 m by curriculum row, treads 0.20–0.40 m per tile, 35% stairs up + 35% down + 15% flat + 15% mild rough, contact μ 0.3–1.0 per body | — | ⬜ ready for Sky to start. The task builds and spawns on PhysX (256 robots; stance as designed: front wheel x +0.431 m, wheelbase 0.785 m `[MEAS]`) |
+| `b2w_stairs_physx` | Sky 2026-12-04: the stairs policy on PhysX, 10 000 iterations, because only PhysX has learned to turn (benchmarks B4). Same task as `b2w_stairs`: front-reach stance, risers 0.05–0.25 m by curriculum row, treads 0.20–0.40 m per tile, 35% stairs up + 35% down + 15% flat + 15% mild rough, contact μ 0.3–1.0 per body | `20261204-114306` (started by Sky 2026-12-04, 11:43) | 🟨 training, 4.6 s per iteration at the start (ETA ≈ 12 h). The task builds and spawns on PhysX (256 robots; stance as designed: front wheel x +0.431 m, wheelbase 0.785 m `[MEAS]`) |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 `rf runs` crashed on a run holding turn-probe reports (KeyError); `rf compare` crashed on
+  any eval made without `--friction`. Both fixed: `Run.evals()` returns only `rf eval` sweeps (test).
+  Tests 74/74.
 - 2026-12-04 New experiment `b2w_stairs_physx` (Sky: stairs on PhysX, 10 000 iterations). Spawn check on
   PhysX passes the build (256 robots on the stairs grid). Sky's visual check of the PhysX flat policy
   on Newton noted and parked (benchmarks B4). Fixed the TensorBoard command above (its backslashes had
