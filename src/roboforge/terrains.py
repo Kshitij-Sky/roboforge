@@ -22,6 +22,8 @@ Changing terrain needs a relaunch: the ground is part of the physics scene built
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import math
 
 PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed")
@@ -111,6 +113,52 @@ def grid_for(num_envs: int, minimum: int = 5) -> tuple[int, int]:
     n = max(minimum, math.ceil(math.sqrt(max(1, num_envs))))
     return n, n
 
+
+# --------------------------------------------------------------------------- contact friction
+
+def robot_lab_friction(cfg) -> bool:
+    """Make the robot's randomised friction the contact friction on every engine (benchmarks B4).
+
+    robot_lab samples each robot body's friction from ``static_friction_range`` (0.3-1.0) and
+    gives the ground 1.0 with combine mode *multiply*, so on PhysX a contact has the robot's
+    value. Newton has no combine modes: it takes the larger of the two shapes' friction
+    (``newton/_src/solvers/mujoco/kernels.py``, ``contact_params``), so every contact was 1.0 and
+    the randomisation did nothing. At 1.0, B2-W cannot skid-steer with robot_lab's wheel gains.
+
+    Fix: the ground gets the bottom of the robot's ranges with combine mode *max*. Newton gives
+    max(robot, bottom) = robot. PhysX uses the higher-ranked mode of a pair, which is max, and
+    gives the same. The simulation's default material, which robot bodies keep when the
+    randomisation is off (``rf inspect``), stays robot_lab's 1.0, so those contacts stay at 1.0.
+
+    Changes nothing and returns False unless the task has robot_lab's ground (1.0, multiply) and
+    its material randomisation: the case where the two are exactly equivalent.
+    """
+    ev = getattr(getattr(cfg, "events", None), "randomize_rigid_body_material", None)
+    ground = cfg.scene.terrain.physics_material
+    if ev is None or (ground.friction_combine_mode, ground.static_friction, ground.dynamic_friction) != (
+            "multiply", 1.0, 1.0):
+        return False
+    cfg.sim.physics_material = copy.deepcopy(ground)  # robot_lab shares one object for both
+    cfg.scene.terrain.physics_material = dataclasses.replace(
+        ground, friction_combine_mode="max",
+        static_friction=float(ev.params["static_friction_range"][0]),
+        dynamic_friction=float(ev.params["dynamic_friction_range"][0]))
+    return True
+
+
+def fixed_friction(cfg, mu: float) -> None:
+    """Playback: every robot body and the ground at friction ``mu``, so every contact is ``mu``."""
+    ev = getattr(getattr(cfg, "events", None), "randomize_rigid_body_material", None)
+    if ev is None:
+        raise ValueError("this task has no robot material randomisation to pin")
+    ev.params["static_friction_range"] = (mu, mu)
+    ev.params["dynamic_friction_range"] = (mu, mu)
+    t = cfg.scene.terrain
+    t.physics_material = dataclasses.replace(t.physics_material, friction_combine_mode="max",
+                                             static_friction=mu, dynamic_friction=mu)
+
+
+# --------------------------------------------------------------------------- playback terrain
 
 def apply(cfg, name: str, difficulty: float, num_envs: int = 1, grid: tuple[int, int] | None = None) -> None:
     """Playback: swap the scene's ground for a tiled terrain grid at one difficulty (no-op for 'flat')."""

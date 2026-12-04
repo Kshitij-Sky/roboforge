@@ -19,6 +19,7 @@ from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2
 from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.flat_env_cfg import UnitreeB2WFlatEnvCfg
 from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.rough_env_cfg import UnitreeB2WRoughEnvCfg
 
+from roboforge import terrains
 from roboforge.model.build import robot_names
 from roboforge.model.package import list_packages, load_package
 from roboforge.robot_cfg import articulation_cfg
@@ -51,6 +52,7 @@ def _make(robot: str, terrain: str):
     def env_post_init(self):
         base_env.__post_init__(self)
         self.scene.robot = articulation_cfg(robot)
+        terrains.robot_lab_friction(self)  # robot_lab's 0.3-1.0 friction on Newton too (benchmarks B4)
         for sc in ("height_scanner", "height_scanner_base"):
             s = getattr(self.scene, sc, None)
             if s is not None:

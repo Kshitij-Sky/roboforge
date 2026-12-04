@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--terrain", default="flat", help="flat | rough | slope_up | slope_down | stairs | stairs_up | "
                     "stairs_down | boxes | mixed (see roboforge/terrains.py)")
     ap.add_argument("--difficulty", type=float, default=0.5, help="terrain difficulty 0..1 (step height, slope, ...)")
+    ap.add_argument("--friction", type=float, default=None,
+                    help="every contact at this friction (default: the task's randomisation, 0.3-1.0)")
     a = ap.parse_args(argv)
 
     from roboforge.runs import code_drift, find_run
@@ -110,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         if not a.train_conditions:
             validation_conditions(cfg)
         terrains.apply(cfg, a.terrain, a.difficulty, a.envs)
+        if a.friction is not None:
+            terrains.fixed_friction(cfg, a.friction)
         scene_info["blind"] = getattr(cfg.scene, "height_scanner", None) is None
         scene_info["task_grid"] = a.terrain == "flat" and getattr(cfg.scene.terrain, "terrain_type", "") == "generator"
 
@@ -145,6 +149,8 @@ def main(argv: list[str] | None = None) -> int:
             imgui.text(run.id)
             imgui.text(f"{st['ckpt']}  |  trained {m['physics']}, playing {physics}")
             ground = "the task's own training grid" if scene_info.get("task_grid") else a.terrain
+            imgui.text(f"friction: {a.friction:.2f} everywhere" if a.friction is not None
+                       else "friction: random per body, the task's range")
             imgui.text(f"terrain: {ground}" + (f" (difficulty {a.difficulty:.2f})" if a.terrain != "flat" else "")
                        + ("  |  policy is BLIND (no height scan)" if scene_info.get("blind") else ""))
             for d in drift:

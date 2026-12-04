@@ -209,6 +209,8 @@ def cmd_play(a) -> int:
     if a.train_conditions:
         argv += ["--train-conditions"]
     argv += ["--terrain", a.terrain, "--difficulty", str(a.difficulty)]
+    if a.friction is not None:
+        argv += ["--friction", str(a.friction)]
     return play_main(argv)
 
 
@@ -222,6 +224,8 @@ def cmd_eval(a) -> int:
         argv += ["--speeds", *map(str, a.speeds)]
     if a.set:
         argv += ["--set", *a.set]
+    if a.friction is not None:
+        argv += ["--friction", str(a.friction)]
     return eval_main(argv)
 
 
@@ -380,11 +384,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("play"); p.add_argument("run"); p.add_argument("--checkpoint", default="latest")
     p.add_argument("--physics"); p.add_argument("--envs", type=int, default=1); p.add_argument("--vmax", type=float)
     p.add_argument("--train-conditions", action="store_true", help="keep random-flip resets and pushes")
-    p.add_argument("--terrain", default="flat"); p.add_argument("--difficulty", type=float, default=0.5); p.set_defaults(fn=cmd_play)
+    p.add_argument("--terrain", default="flat"); p.add_argument("--difficulty", type=float, default=0.5)
+    p.add_argument("--friction", type=float, help="every contact at this friction (default: the task's 0.3-1.0)")
+    p.set_defaults(fn=cmd_play)
     p = sub.add_parser("eval"); p.add_argument("run"); p.add_argument("--checkpoint", default="latest"); p.add_argument("--physics")
     p.add_argument("--axis", choices=("forward", "lateral", "yaw"), default="forward")
     p.add_argument("--speeds", type=float, nargs="+"); p.add_argument("--envs-per-speed", type=int, default=64)
-    p.add_argument("--seconds", type=float, default=10.0); p.add_argument("--set", nargs="*", default=[]); p.set_defaults(fn=cmd_eval)
+    p.add_argument("--seconds", type=float, default=10.0); p.add_argument("--set", nargs="*", default=[])
+    p.add_argument("--friction", type=float, help="every contact at this friction (default: the task's 0.3-1.0)")
+    p.set_defaults(fn=cmd_eval)
     p = sub.add_parser("compare"); p.add_argument("runs", nargs="+"); p.set_defaults(fn=cmd_compare)
     p = sub.add_parser("adopt"); p.add_argument("run_dir"); p.add_argument("--experiment", required=True)
     p.add_argument("--physics", default="newton_mjwarp"); p.add_argument("--task"); p.add_argument("--commit", default=None)

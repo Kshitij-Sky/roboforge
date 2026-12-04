@@ -8,7 +8,7 @@ Lab; everything else may.
 | `model/` | P1 source A: spec, parametric MJCF, robot contract | ✅ (M0) |
 | `actuators/` | P3 | ⬜ |
 | `sensors/` | P3 / P6 | ⬜ |
-| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks; generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3) |
+| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks; generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3); robot_lab's contact friction on Newton (`terrains.robot_lab_friction`, 2026-12-04) |
 | `cli.py` `runs.py` `play.py` `evaluate.py` `isaac_session.py` | `rf` experiment tool: train/runs/play/eval/compare | 🟨 implemented; awaiting Sky's visual check |
 | `eval/` | P5 | 🟨 speed sweep in `evaluate.py`; scenario suite later |
 

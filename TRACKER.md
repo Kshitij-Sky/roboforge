@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Decide the B2-W yaw fix.** Root cause found: Newton pins wheel friction at 1.0 (max of the two shapes), where robot_lab's 20 N·m wheels cannot skid-steer; on PhysX robot_lab trains at 0.3–1.0. Proposal: ground μ 0.3 on Newton (reproduces robot_lab's distribution), then fine-tune from 9800 | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Fine-tune `b2w_stairs` from 9800 for yaw** (friction fix is in): `uv run rf resume b2w_stairs --checkpoint 9800 --iterations 3000 --detach --note "friction fix: learn yaw"`. Watch `Metrics/base_velocity/error_vel_yaw` fall below 0.65; then `uv run rf eval b2w_stairs --axis yaw --friction 0.5` | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,13 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Friction fix applied (Sky's go): the ground is now 0.3 with combine mode max,
+  so a contact has the robot's randomised 0.3–1.0 on Newton as on PhysX.
+  - Newton model after the fix: robot shapes 0.30–1.00, mean 0.67, ground 0.3 `[MEAS]`.
+  - Turning follows the robot's μ on both engines `[MEAS]` (benchmarks B4).
+  - Checkpoint 9800 still does not turn even at μ 0.5, so it needs the fine-tune.
+  - `--friction` on `rf play`/`rf eval`.
 
 - **2026-12-04** Root cause of B2-W not turning, found with no training (benchmarks B4).
   - An in-place turn needs ≈ 19 N·m per wheel at μ 1.0 `[EST]`. robot_lab's wheels give

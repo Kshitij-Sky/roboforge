@@ -21,6 +21,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
 | Watch + drive a policy (native viewer, RoboForge side panel) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn. With no `--terrain`, a rough/stairs run plays on its own training grid; the camera starts on robot 0 ("Camera to robot", "Follow robot" in the panel) |
 | …on terrain (needs a relaunch) | `--terrain stairs\|stairs_up\|stairs_down\|rough\|slope_up\|slope_down\|boxes\|mixed --difficulty 0..1`: a 5 × 5 (or larger) grid of 8 m tiles |
 | Benchmark a checkpoint (speed sweep, flat) | `uv run rf eval <run> [--axis forward\|lateral\|yaw] [--checkpoint 1000] [--physics ovphysx]` |
+| …at a known friction | `--friction 0.5` on `rf play` or `rf eval`: every contact at that μ. Default: the task's random 0.3–1.0 per body |
 | Side-by-side | `uv run rf compare <run> <run>` |
 
 **Rules that keep it unconfusing:**
@@ -74,11 +75,14 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky to fix yaw). Latest checkpoint **9800**. Sky: behaves well, but **does not turn**: yaw 0.00 rad/s at every command. Root cause: Newton pins wheel friction at 1.0, where B2-W's 20 N·m wheels cannot skid-steer (benchmarks B4, root cause 2026-12-04) | ⏸ stopped; friction fix + fine-tune from 9800 waiting on Sky |
+| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky to fix yaw). Latest checkpoint **9800**. Sky: behaves well, but **does not turn**: yaw 0.00 rad/s at every command. Root cause: Newton pins wheel friction at 1.0, where B2-W's 20 N·m wheels cannot skid-steer (benchmarks B4, root cause 2026-12-04). Friction fix in the task since 2026-12-04 | ⏸ fine-tune from 9800 on Sky's go |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 Friction fix: robot_lab's 0.3–1.0 robot friction is now the contact friction on
+  Newton too (ground 0.3, combine max), in the stairs and generic tasks. `--friction` on
+  `rf play`/`rf eval`. Tests 64/64.
 - 2026-12-04 Resume chains: checkpoints resolve across `resumed_from` (Sky's
   `rf play b2w_stairs --checkpoint 4700` failed because 4700 is in the parent folder). Tests 61/61.
 - 2026-12-03 `rf resume` (continue a run from a checkpoint) and hidden-console `--detach`. Tested

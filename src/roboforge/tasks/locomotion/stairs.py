@@ -42,6 +42,7 @@ class B2WStairsEnvCfg(UnitreeB2WRoughEnvCfg):
         super().__post_init__()
         self.scene.terrain.terrain_generator = terrains.training_generator("stairs")
         self.scene.terrain.max_init_terrain_level = START_ROW
+        terrains.robot_lab_friction(self)  # robot_lab's 0.3-1.0 friction on Newton too (benchmarks B4)
         if type(self) is B2WStairsEnvCfg:  # robot_lab's pruning crashes if run twice
             self.disable_zero_weight_rewards()
 

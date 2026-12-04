@@ -226,11 +226,29 @@ trains it with, and at μ 1.0 its wheels are too weak to skid-steer.**
   merged 2026-10-20) lists "B2W in-place yaw tracking is weak" as a known limitation, with
   no cause given. On PhysX, robot_lab's default, B2-W policies do turn: rl_sar deploys one with
   yaw on the stick. So this is a Newton problem, not one in robot_lab's normal setup.
-- **Proposed fix (not applied; Sky's call):** on Newton, set the ground's μ to 0.3, the bottom
-  of the robot's range. Then max(robot μ, 0.3) = robot μ, which is robot_lab's PhysX
-  distribution exactly. Then fine-tune from 9800 (same observations and actions).
+- **Fix applied 2026-12-04 (Sky's go), engine-independent:** the ground gets the bottom of
+  the robot's ranges (0.3 `[CFG]`) with combine mode *max* (`terrains.robot_lab_friction`, in
+  the stairs and generic tasks).
+  - Newton: max(robot, 0.3) = robot. PhysX uses the higher-ranked mode of a pair (max), so
+    the same. The sim default material stays robot_lab's 1.0, multiply.
+  - Newton model after the fix, 16 envs `[MEAS]`: ground 0.3; robot shapes 0.30–1.00, mean
+    0.67. 39% of contacts are below 0.6.
+  - Turning with robot μ pinned and the task's ground (legs held, yaw rad/s `[MEAS]`):
+
+    | Robot μ | newton R/L ±15 | newton ±30 | ovphysx ±15 | ovphysx ±30 |
+    |---|---|---|---|---|
+    | 0.5 | 0.95 | 2.04 | 0.59 | 1.09 |
+    | 1.0 | 0.24 | 0.72 | 0.04 | 0.58 |
+
+    Newton matches the pure-μ runs above. On ovphysx, μ 1.0 stalls at ±15: multiply, min or
+    average would have given 0.3–0.65 and turned freely, so max is what PhysX applied.
+  - Checkpoint 9800 at μ 0.5 everywhere still turns at 0.00 rad/s at every command `[MEAS]`
+    (`rf eval --axis yaw --friction 0.5`): the physics now allows it, the policy never learned
+    it. Next: fine-tune from 9800 (same observations and actions), on Sky's go.
   - Prediction, not yet shown: yaw error drops below 0.68 rad/s, the level of a policy that
     never turns.
+  - `rf play`/`rf eval --friction μ` pin every contact at μ. Without it, playback gets the
+    task's random 0.3–1.0 per body.
 - **Side finding:** on ovphysx the convex-hull wheel stalls even in a straight line at
   5 N·m (0.0 rad/s), where newton_mjwarp rolls at 3.6 rad/s.
 

@@ -34,6 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seconds", type=float, default=10.0)
     ap.add_argument("--settle-seconds", type=float, default=2.0)
     ap.add_argument("--set", nargs="*", default=[], help="extra overrides for this evaluation only")
+    ap.add_argument("--friction", type=float, default=None,
+                    help="every contact at this friction (default: the task's randomisation, 0.3-1.0)")
     a = ap.parse_args(argv)
 
     import yaml
@@ -58,9 +60,12 @@ def main(argv: list[str] | None = None) -> int:
         c.rel_standing_envs = 0.0
         c.resampling_time_range = (1.0e6, 1.0e6)
         validation_conditions(cfg)  # upright start, no pushes: measure speed, not self-righting
+        if a.friction is not None:
+            terrains.fixed_friction(cfg, a.friction)
 
     import torch
 
+    from roboforge import terrains
     from roboforge.isaac_session import as_torch, session, tilted, validation_conditions
 
     with session(m["task"], model, physics=physics, overrides=[*run.play_args(), *a.set], env_cfg_hook=hook) as s:
@@ -113,12 +118,14 @@ def main(argv: list[str] | None = None) -> int:
         "timestamp": dt.datetime.now().strftime("%Y%m%d-%H%M%S"),
         "run": run.id, "experiment": run.experiment, "checkpoint": model.name,
         "trained_on": m["physics"], "physics": physics, "axis": a.axis, "unit": unit, "extra_overrides": a.set,
+        "friction": a.friction if a.friction is not None else "task randomisation",
         "envs_per_speed": a.envs_per_speed, "seconds": a.seconds, "rows": rows,
         "max_tracked_speed_mps": max((r["cmd_mps"] for r in good), default=None),
         "real_rated_max_speed_mps": real_max, "reference_key": key,
         "criterion": "tracked = falls <= 5%, mean within 25% of cmd, RMSE <= 50% of cmd",
     }
-    out = run.dir / "eval" / (f"{model.stem}_{physics}" + ("" if a.axis == "forward" else f"_{a.axis}") + ".json")
+    out = run.dir / "eval" / (f"{model.stem}_{physics}" + ("" if a.axis == "forward" else f"_{a.axis}")
+                              + ("" if a.friction is None else f"_mu{a.friction:g}") + ".json")
     out.parent.mkdir(exist_ok=True)
     out.write_text(json.dumps(res, indent=2), encoding="utf-8")
 
