@@ -17,6 +17,11 @@ randomization):
     the zero of the leg actions and of the joint-position observations, the reset pose and the
     target of the posture penalties, so this needs its own training; old checkpoints replay
     on the old task.
+  * Step (Sky 2026-12-04): Reach plus stair-stepping rewards (stair_stepping.py). On a stairs
+    tile, a wheel the terrain pushes back on is latched as blocked; lifting it pays, landing a
+    step higher pays a bonus, its leg is exempt from the posture penalty meanwhile, and driving
+    against the command costs. Off the stairs tiles the rewards are Reach's. Same observations
+    and actions as Reach, so Reach checkpoints load (scripts/stair_probe.py).
 
 Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
 benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
@@ -29,13 +34,12 @@ from __future__ import annotations
 
 import dataclasses
 
+import robot_lab.tasks.manager_based.locomotion.velocity.mdp as mdp
 import torch
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
 from isaaclab.utils.noise import UniformNoiseCfg as Unoise
-
-import robot_lab.tasks.manager_based.locomotion.velocity.mdp as mdp
 from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.agents.rsl_rl_ppo_cfg import (
     UnitreeB2WRoughPPORunnerCfg,
 )
@@ -44,6 +48,7 @@ from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2
 )
 
 from roboforge import terrains
+from roboforge.tasks.locomotion import stair_stepping
 
 START_ROW = 3  # [CFG] robots start in the easier rows (0-3); robot_lab starts rough at 5
 
@@ -115,6 +120,13 @@ class B2WStairsReachEnvCfg(B2WStairsEnvCfg):
         robot.init_state = dataclasses.replace(robot.init_state, joint_pos=dict(REACH_POSE))
         self.rewards.joint_mirror.func = joint_mirror_about_default
         self.disable_zero_weight_rewards()
+
+
+@configclass
+class B2WStairsStepEnvCfg(B2WStairsReachEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()  # Reach already pruned the zero-weight terms (a second pass crashes)
+        stair_stepping.add_terms(self)
 
 
 @configclass

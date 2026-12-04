@@ -1,0 +1,16 @@
+# Stair stepping on PhysX, 10 000 iterations from scratch. Sky 2026-12-04: b2w_stairs_physx drives and
+# turns well but backs off when a riser stops a wheel (robot_lab's rewards never pay for lifting a leg).
+# Task: tasks/locomotion/stairs.py B2WStairsStepEnvCfg = the Reach task (blind actor, critic sees the
+# height scan, front wheel centres at the body's front face) plus stair_stepping.py, on stairs tiles only:
+#   stair_lift +4 per metre a blocked wheel rises; stair_step_up +1 per wheel landing a step higher;
+#   stair_reverse -2 per m/s against the command; posture penalty skips a blocked wheel's leg.
+# Terrain and friction as b2w_stairs_physx: 35% stairs up, 35% down, 15% flat, 15% mild rough; risers
+# 0.05-0.25 m by curriculum row, treads 0.20-0.40 m per tile; contact mu 0.3-1.0 per robot body.
+# Compare with: b2w_stairs_physx/20261204-114306_baseline-backs-off-risers (same everything, robot_lab rewards).
+description: B2-W stairs grid, blind actor, front-reach stance, stair-stepping rewards, PhysX
+task: RoboForge-Velocity-Stairs-B2W-Step-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import copy
 
-import numpy as np
 from isaaclab.terrains import TerrainGenerator, TerrainGeneratorCfg
 from isaaclab.utils import configclass
+
+from roboforge.terrains import tile_layout
 
 
 class AlternatingTerrainGenerator(TerrainGenerator):
@@ -35,30 +36,13 @@ class AlternatingTerrainGenerator(TerrainGenerator):
         return tile
 
     def _generate_curriculum_terrains(self):
-        pair = tuple(self.cfg.alternate or ())
-        names = list(self.cfg.sub_terrains)
-        if not set(pair) <= set(names):
-            raise ValueError(f"alternate {pair} not among sub_terrains {names}")
+        layout = tile_layout(self.cfg)  # [row][col] -> sub-terrain name (roboforge.terrains)
         cfgs = self.cfg.sub_terrains
-
-        # column groups: the pair counts as one group (sum of both proportions), at the first pair key
-        groups: list[tuple[str, ...]] = []
-        for n in names:
-            if n in pair:
-                if pair not in groups:
-                    groups.append(tuple(pair))
-            else:
-                groups.append((n,))
-        props = np.array([sum(cfgs[n].proportion for n in g) for g in groups], dtype=float)
-        props /= props.sum()
-        col_group = [int(np.min(np.where(i / self.cfg.num_cols + 0.001 < np.cumsum(props))[0]))
-                     for i in range(self.cfg.num_cols)]
 
         lower, upper = self.cfg.difficulty_range
         for col in range(self.cfg.num_cols):
-            group = groups[col_group[col]]
             for row in range(self.cfg.num_rows):
-                name = group[(row + col) % 2] if len(group) == 2 else group[0]
+                name = layout[row][col]
                 difficulty = lower + (upper - lower) * (row + self.np_rng.uniform()) / self.cfg.num_rows
                 tile = self._tile_cfg(cfgs[name])
                 mesh, origin = self._get_terrain_mesh(difficulty, tile)

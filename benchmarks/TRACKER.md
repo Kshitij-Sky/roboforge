@@ -302,6 +302,9 @@ Newton-trained policies never find the turn; Newton physics can do it.**
   were too high, and it answers keyboard commands with large movements in the opposite direction. On
   PhysX it is stable. **Parked for a deeper study (Sky); nothing measured so far explains it.** The
   stairs policy trains on PhysX meanwhile (`b2w_stairs_physx`).
+- **Yaw solved on PhysX (Sky 2026-12-04, `[OBS]`):** the 10 000-iteration PhysX stairs policy
+  (`b2w_stairs_physx/20261204-114306_baseline-backs-off-risers`) "yaws perfectly". Training on
+  PhysX is the fix. The Newton behaviour stays parked.
 
 **Lateral motion works from 0.5 m/s.** robot_lab zeroes commands below 0.2 m/s in training, so
 small commands go nearly untracked.

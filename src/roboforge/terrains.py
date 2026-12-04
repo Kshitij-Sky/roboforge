@@ -93,6 +93,38 @@ def sub_terrains(mix: dict[str, float]) -> dict:
 ALTERNATE = ("stairs_up", "stairs_down")  # laid out as a checkerboard wherever both are present
 
 
+def tile_layout(gen_cfg) -> list[list[str]]:
+    """Sub-terrain name of every tile, ``[row][col]``, in a curriculum grid.
+
+    The layout of ``terrain_gen.AlternatingTerrainGenerator`` (which calls this): tile types fill
+    columns by proportion (Isaac Lab's rule), and the ``alternate`` pair shares its columns as a
+    checkerboard by the parity of row + col. Rows run along x, columns along y. Also read by the
+    stairs-only rewards (tasks/locomotion/stair_stepping.py) to know which tile a robot is on.
+    """
+    subs = gen_cfg.sub_terrains
+    names = list(subs)
+    pair = tuple(getattr(gen_cfg, "alternate", None) or ())
+    if not set(pair) <= set(names):
+        raise ValueError(f"alternate {pair} not among sub_terrains {names}")
+    groups: list[tuple[str, ...]] = []  # the pair counts as one group, at the first pair key
+    for n in names:
+        if n in pair:
+            if pair not in groups:
+                groups.append(pair)
+        else:
+            groups.append((n,))
+    props = [sum(subs[n].proportion for n in g) for g in groups]
+    total = sum(props)
+    cum, acc = [], 0.0
+    for p in props:
+        acc += p / total
+        cum.append(acc)
+    cols, rows = gen_cfg.num_cols, gen_cfg.num_rows
+    col_group = [next((k for k, c in enumerate(cum) if i / cols + 0.001 < c), len(cum) - 1) for i in range(cols)]
+    return [[groups[col_group[c]][(r + c) % 2] if len(groups[col_group[c]]) == 2 else groups[col_group[c]][0]
+             for c in range(cols)] for r in range(rows)]
+
+
 def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float]):
     from roboforge.terrain_gen import AlternatingTerrainGeneratorCfg
 

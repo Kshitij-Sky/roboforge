@@ -24,8 +24,10 @@ description pipeline (P1) has started.
     mesh that the converter turns into a convex hull (G2.3).
 - PhysX trains (2 000-iteration B2-W flat run, 2026-12-04) and learns to turn in place; with the same
   config Newton never does (B4). Stairs move to PhysX (`b2w_stairs_physx`).
+- **Yaw is solved by training on PhysX** (Sky 2026-12-04: the stairs policy "yaws perfectly").
 - The PhysX stairs run (10 000) drives but backs off when a riser stops a wheel (Sky). robot_lab's B2-W
-  rewards pay nothing for lifting a leg; a stepping-reward variant is proposed (experiments).
+  rewards pay nothing for lifting a leg. The stair-stepping rewards are built (stairs tiles only), and
+  the run with them is ready to start (experiments).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -43,7 +45,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **PhysX stairs run finished; it backs off at risers instead of stepping** (Sky `[OBS]`; curriculum row flat at ~5.2 from iteration 2000 `[MEAS]`). The rewards never pay for lifting a leg and barely charge for reversing. Stepping-reward variant proposed, waiting on Sky | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Start the stair-stepping run** (`b2w_stairs_step_physx`, 10 000 iterations from scratch, ≈ 12.6 h): `uv run rf train b2w_stairs_step_physx --detach --note "stair-stepping rewards, 10k"`. The baseline it is compared with: `b2w_stairs_physx/20261204-114306_baseline-backs-off-risers`, which yaws perfectly but backs off at risers | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -215,6 +217,12 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Stair-stepping rewards built (Sky), on stairs tiles only: a per-wheel latch on the
+  terrain pushing back, then lift and step-up rewards, the posture penalty skipped for the blocked leg,
+  and a penalty on speed against the command. New experiment `b2w_stairs_step_physx`, ready to start.
+  Pre-flight at 4096 robots clean. The baseline run was renamed
+  `20261204-114306_baseline-backs-off-risers`. Sky: yaw is solved on PhysX.
 
 - **2026-12-04** `b2w_stairs_physx` finished 10 000 iterations. Sky: it backs off at risers instead of
   stepping. Reward analysis in experiments; stepping-reward variant proposed.
