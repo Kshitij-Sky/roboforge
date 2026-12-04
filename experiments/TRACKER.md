@@ -79,11 +79,20 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
 | `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (Sky; stopped by Sky at 2000) | ⏹ **did not learn to turn**: yaw error 0.684–0.697 rad/s from iteration 200 to 1890, the never-turns level, same as the baseline `[MEAS]` (benchmarks B4) |
 | `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | `20261203-185231` (resumed at 200, trained to 9742; killed by a Windows-update reboot at 03:19 on 4 Dec). **Final: `model_9700.pt`** (Sky). The 0→203 run before it and the 9700→9841 resume after it (with 9800 and its yaw evals, numbers kept in benchmarks B4) were deleted 2026-12-04 (Sky; Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
-| `b2w_stairs_physx` | Sky 2026-12-04: the stairs policy on PhysX, 10 000 iterations, because only PhysX has learned to turn (benchmarks B4). Same task as `b2w_stairs`: front-reach stance, risers 0.05–0.25 m by curriculum row, treads 0.20–0.40 m per tile, 35% stairs up + 35% down + 15% flat + 15% mild rough, contact μ 0.3–1.0 per body | `20261204-114306` (started by Sky 2026-12-04, 11:43) | 🟨 training, 4.6 s per iteration at the start (ETA ≈ 12 h). The task builds and spawns on PhysX (256 robots; stance as designed: front wheel x +0.431 m, wheelbase 0.785 m `[MEAS]`) |
+| `b2w_stairs_physx` | Sky 2026-12-04: the stairs policy on PhysX, 10 000 iterations, because only PhysX has learned to turn (benchmarks B4). Same task as `b2w_stairs`: front-reach stance, risers 0.05–0.25 m by curriculum row, treads 0.20–0.40 m per tile, 35% stairs up + 35% down + 15% flat + 15% mild rough, contact μ 0.3–1.0 per body | `20261204-114306` (started by Sky 2026-12-04, 11:43) | ✅ finished 10 000 (`model_9999.pt`); drives but does not step up. Sky `[OBS]`: when a riser stops a wheel it drives against the command (forward commanded, it backs off), taking the load off the wheel. Logs `[MEAS]`: mean curriculum row 5.2 by iteration 2000, 5.0–5.4 to the end; xy tracking error 0.48–0.55 m/s from 1000 on; no falls (every episode times out). The row mixes all tile types. Reward analysis and the stepping-reward proposal: see Done. The task builds and spawns on PhysX (256 robots; stance as designed: front wheel x +0.431 m, wheelbase 0.785 m `[MEAS]`) |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 Why `b2w_stairs_physx` backs off at risers (robot_lab's B2-W rewards `[CFG]`): nothing pays for
+  lifting a leg (air time, foot height, stumble, gait all weight 0); the posture penalty (−1.0 × norm of leg
+  deviation from default) charges −0.58/s for a front wheel held 0.15 m up (IK `[WB]`); with 1 m/s commanded,
+  standing still earns 0.055/s of tracking and reversing at 0.5 m/s 0.0004/s `[WB]`, so reversing costs only
+  0.055/s; wheel force above 100 N costs 1.5e-4/s per N, so pushing on a riser costs and backing off pays.
+  The actor is blind. Wheel ≈ 0.113 m radius (mesh 226 mm `[URDF]`): risers above it (row ≥ 3) touch above
+  the axle and cannot be rolled up. Proposed (not built): a stepping variant with a per-wheel blocked
+  detector, a lift reward while blocked, a height-gain bonus, the posture penalty waived for that leg, and
+  a penalty on speed against the command.
 - 2026-12-04 `rf runs` crashed on a run holding turn-probe reports (KeyError); `rf compare` crashed on
   any eval made without `--friction`. Both fixed: `Run.evals()` returns only `rf eval` sweeps (test).
   Tests 74/74.
