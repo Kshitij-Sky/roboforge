@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Evaluating `b2w_stairs/20261203-185231` while it trains** (20000 it, done ~14:00 on 4 Dec): `uv run rf play b2w_stairs`, TensorBoard `Curriculum/terrain_levels`; decide when to stop. Stairs terrain checked ✅ | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Claude | `b2w_stairs` stopped at checkpoint 9800: it climbs but **never turns** (0.00 rad/s). Diagnose why B2-W can't skid-steer in sim (G2.3, no training), then propose a fine-tune from 9800 | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,17 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** `b2w_stairs` stopped at checkpoint 9800 (Sky).
+  - A Windows-update reboot at 03:19 had killed it at 9742; Sky resumed it from 9700.
+  - It climbs well but does not turn: 0.00 rad/s at every yaw command `[MEAS]`.
+  - Not our code: the command is in the policy's observation.
+  - It never learned yaw in training: yaw error stayed at the level of a policy that never turns.
+  - Open-loop skid-steer with the legs held reaches ≤ 0.2 rad/s on both engines, whatever the
+    wheel shape, wheel gain or friction `[MEAS]` (`scripts/yaw_probe.py`). Details in
+    benchmarks B4.
+  - Also found: the collision override takes one offset for all four wheels, but B2-W's wheel
+    meshes sit at ±0.043 m (mirrored left and right).
 
 - **2026-12-03** P1.4 built: `rf inspect <robot>` shows the converted robot standing in Newton's
   viewer (collision, CoM and joints on at start), with a side panel. Gate: Sky's visual check.

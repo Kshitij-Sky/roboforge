@@ -164,6 +164,31 @@ Run by Sky, 2026-11-13. Policy: B2-W flat, robot_lab defaults, Newton, 1 500 ite
 - Fixing it needs training (Sky's call): resume to 5 000 iterations, or train with direct yaw
   commands and/or a higher yaw-tracking weight.
 
+**Update 2026-12-04 (`b2w_stairs`, 9 800 iterations): cause 1 is refuted.** Yaw is still
+0.00 rad/s at every command, from 0.25 to 1.5 (`rf eval --axis yaw`, checkpoint 9800 `[MEAS]`).
+- **The command reaches the policy:** `[0, 0, 0.8]` in its observation, written the way
+  `rf play` writes it. Our code is not the cause.
+- **The policy never learned yaw in training.** Yaw error stayed at 0.65–0.70 rad/s from
+  iteration 200 to 9742 `[MEAS]`.
+  - A policy that never turns would score 0.68 rad/s and about 29% of the yaw reward `[EST]`
+    (heading P-gain 0.5, ±1 rad/s cap). Measured: 25%.
+  - Exploration has not collapsed: action std is 1.1–1.6 on the legs and 2.2 on the wheels.
+- **Open-loop skid-steer, legs held at the default pose** (`scripts/yaw_probe.py`, flat
+  ground, 3 s, `[MEAS]`): right wheels forward and left wheels back turns the robot at
+  ≤ 0.2 rad/s.
+  - This holds on both engines, with polygon or cylinder wheels, wheel damping 1–20, and
+    friction 0.3–1.0. At μ 0.3 some turns go the wrong way.
+  - In most turn tests one side's wheels carry about 0.1 N·m, as if unloaded. Not explained yet.
+  - Cylinder wheels (r 0.114 m, w 0.050 m `[URDF]` mesh extents) do fix straight-line slip on
+    newton_mjwarp: 2.5 m/s at a 30 rad/s target, against 0.34 m/s with the convex hull.
+- **Reading:** in this sim B2-W cannot turn on its wheels alone, so turning would need the
+  legs, and PPO has not found that.
+  - Newton combines friction by max (#8869), so robot_lab's 0.3–1.0 wheel-friction
+    randomisation is pinned at the ground's 1.0. Lower μ alone did not unlock turning.
+- **Next, no training needed:** explain the unloaded side and check skid-steer feasibility
+  against wheelbase, track and μ (G2.3). Then fine-tune from 9800, which keeps the same
+  observations and actions, with more pure-yaw commands and a higher yaw weight.
+
 **Lateral motion works from 0.5 m/s.** robot_lab zeroes commands below 0.2 m/s in training, so
 small commands go nearly untracked.
 
