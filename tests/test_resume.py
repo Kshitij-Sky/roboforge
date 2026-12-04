@@ -102,7 +102,8 @@ def test_checkpoints_follow_the_resume_chain(parent):
     # the parent's 4999 came after the resume point: a branch this run abandoned
     assert [i for i, _ in run.checkpoints()] == [0, 100, 4900, 5000, 5100]
     assert run.checkpoint(100) == d / "model_100.pt" and run.owner_of(d / "model_100.pt").dir == d
-    assert run.checkpoint(4900) == c / "model_4900.pt"  # the newer copy of a duplicated iteration
+    # a resume re-saves its start one update later: the parent's file is the real 4900
+    assert run.checkpoint(4900) == d / "model_4900.pt" and run.owner_of(d / "model_4900.pt").dir == d
     assert run.checkpoint() == c / "model_5100.pt"
     assert [i for i, _ in run.own_checkpoints()] == [4900, 5000, 5100]
     assert run.chain() == "20261203-183721 -> 20261204-060208"

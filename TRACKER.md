@@ -40,7 +40,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Decide the front-reach stance** before the B2-W fine-tune: front wheel centre at the body's front face (thigh 0.80 → 0.53 rad, calf −1.50 → −1.46 rad `[WB]`) as a new task variant, warm-started from 9800 with the default-pose shift absorbed into the checkpoint. Friction fix and random treads are already in the task | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Start the fresh `b2w_stairs` run** (friction fix, random treads, front-reach stance): `uv run rf train b2w_stairs --detach --note "fresh: friction fix, treads 0.20-0.40, front reach"`. Then compare with the frozen baseline `b2w_stairs_mu1` 9700 (commands in experiments) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +211,13 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Fresh stairs recipe ready (Sky chose a fresh run over a fine-tune). Not started.
+  - The old runs are now the frozen baseline `b2w_stairs_mu1`, final checkpoint `20261203-185231/model_9700.pt`.
+    9800 went to the Recycle Bin.
+  - `b2w_stairs` now trains `RoboForge-Velocity-Stairs-B2W-Reach-v0`: front wheel centres at the body's front
+    face, wheelbase 0.657 → 0.785 m, front load 51.7% → 44.7% `[MEAS]`.
+  - Correction: a resume's re-saved start checkpoint no longer shadows the parent's.
 
 - **2026-12-04** Stair treads now drawn per tile, 0.20–0.40 m (Sky), in training and playback.
   robot_lab had 0.30 m on every tile. Risers already varied per tile.

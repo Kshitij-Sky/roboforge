@@ -246,7 +246,8 @@ def cmd_compare(a) -> int:
         rows.append((k, vals))
     for r_i, r in enumerate(rs):
         for e in r.evals():
-            label = f"eval {e['checkpoint']} on {e['physics']}"
+            mu = f" mu {e['friction']:g}" if e.get("friction") is not None else ""
+            label = f"eval {e['checkpoint']} {e.get('axis', 'forward')}{mu} on {e['physics']}"
             vals = ["-"] * len(rs)
             vals[r_i] = " ".join(f"{row['cmd_mps']:g}->{row['achieved_mps']:.2f}" for row in e["rows"])
             rows.append((label, vals))

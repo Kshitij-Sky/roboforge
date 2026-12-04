@@ -5,12 +5,21 @@ pyramids (half up, half down, risers 0.05 -> 0.25 m with difficulty), 15% flat, 
 Flights recur every 8 m in both directions. robot_lab's terrain curriculum moves each robot to
 a harder row when it travels far enough and to an easier one when it does not.
 
-Two variants, otherwise identical to robot_lab's UnitreeB2WRoughEnvCfg (rewards, actuators,
+Variants, otherwise identical to robot_lab's UnitreeB2WRoughEnvCfg (rewards, actuators,
 randomization):
   * Blind: the actor sees proprioception only; the critic also sees the 1.6 m x 1.0 m height
     scan (robot_lab's default for B2-W rough). Deployable without a terrain sensor.
   * Perceptive: the actor also gets the height scan, with robot_lab's +-0.1 m noise. On the real
     robot this needs an elevation map from a depth camera or LiDAR (P6).
+  * Reach (Sky 2026-12-04): blind, with the front legs reaching forward in the default pose so
+    the front wheel centres sit at the body's front face. Climbing risers taller than trained,
+    the front legs got pulled back under the body, a forward-tipping risk. The default pose is
+    the zero of the leg actions and of the joint-position observations, the reset pose and the
+    target of the posture penalties, so this needs its own training; old checkpoints replay
+    on the old task.
+
+Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
+benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
 
 Probe 2026-12-03: robot_lab's height scanner targets /World/ground only, and on flat ground no
 ray hit the robot on either engine (Isaac Lab #8796 does not affect it).
@@ -18,6 +27,9 @@ ray hit the robot on either engine (Isaac Lab #8796 does not affect it).
 
 from __future__ import annotations
 
+import dataclasses
+
+import torch
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass
@@ -34,6 +46,40 @@ from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2
 from roboforge import terrains
 
 START_ROW = 3  # [CFG] robots start in the easier rows (0-3); robot_lab starts rough at 5
+
+# Front-reach default pose. IK [WB] on the B2-W thigh and calf, 0.35 m each [URDF], hip pitch axes
+# at x = +-0.3285 m [URDF]. robot_lab's 0.8 / -1.5 puts the front wheel centre 0.026 m behind its
+# hip and 0.512 m below it. Here the front wheel centre is at x = +0.431 m, the body's front face
+# (base_link visual mesh [URDF]), at the same 0.512 m below the hip, so the body stays level.
+# Wheelbase 0.657 -> 0.785 m [WB]. Rear legs unchanged.
+REACH_POSE = {
+    "F[LR]_thigh_joint": 0.532,  # [WB] robot_lab 0.8
+    "F[LR]_calf_joint": -1.460,  # [WB] robot_lab -1.5
+    "R[LR]_thigh_joint": 0.8,  # robot_lab
+    "R[LR]_calf_joint": -1.5,  # robot_lab
+    ".*_hip_joint": 0.0,
+    ".*_foot_joint": 0.0,
+}
+
+
+def joint_mirror_about_default(env, asset_cfg: SceneEntityCfg, mirror_joints: list[list[str]]) -> torch.Tensor:
+    """robot_lab's ``joint_mirror`` on deviations from the default pose instead of raw angles.
+
+    Same value as robot_lab's when the default pose is mirror-symmetric across the diagonal pairs
+    (robot_lab's B2-W). With the reach pose, robot_lab's term would pay the policy to pull the
+    front legs back to the rear legs' angles, undoing the stance.
+    """
+    asset = env.scene[asset_cfg.name]
+    cache = getattr(env, "_roboforge_mirror_ids", None)
+    if cache is None:
+        cache = env._roboforge_mirror_ids = [[asset.find_joints(n)[0] for n in pair] for pair in mirror_joints]
+    dq = asset.data.joint_pos.torch - asset.data.default_joint_pos.torch
+    reward = torch.zeros(env.num_envs, device=env.device)
+    for a, b in cache:
+        reward += torch.sum(torch.square(dq[:, a] - dq[:, b]), dim=-1)
+    reward *= 1 / len(mirror_joints) if len(mirror_joints) > 0 else 0
+    reward *= torch.clamp(-asset.data.projected_gravity_b.torch[:, 2], 0, 0.7) / 0.7
+    return reward
 
 
 @configclass
@@ -58,6 +104,16 @@ class B2WStairsPerceptiveEnvCfg(B2WStairsEnvCfg):
             clip=(-1.0, 1.0),
             scale=1.0,
         )
+        self.disable_zero_weight_rewards()
+
+
+@configclass
+class B2WStairsReachEnvCfg(B2WStairsEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        robot = self.scene.robot  # a new InitialStateCfg: robot_lab's is shared with UNITREE_B2W_CFG
+        robot.init_state = dataclasses.replace(robot.init_state, joint_pos=dict(REACH_POSE))
+        self.rewards.joint_mirror.func = joint_mirror_about_default
         self.disable_zero_weight_rewards()
 
 

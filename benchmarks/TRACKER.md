@@ -244,7 +244,8 @@ trains it with, and at μ 1.0 its wheels are too weak to skid-steer.**
     average would have given 0.3–0.65 and turned freely, so max is what PhysX applied.
   - Checkpoint 9800 at μ 0.5 everywhere still turns at 0.00 rad/s at every command `[MEAS]`
     (`rf eval --axis yaw --friction 0.5`): the physics now allows it, the policy never learned
-    it. Next: fine-tune from 9800 (same observations and actions), on Sky's go.
+    it. Next (Sky 2026-12-04): a fresh `b2w_stairs` run with the front-reach stance instead of a
+    fine-tune. The old run is now `b2w_stairs_mu1` (final 9700; 9800 deleted).
   - Prediction, not yet shown: yaw error drops below 0.68 rad/s, the level of a policy that
     never turns.
   - `rf play`/`rf eval --friction μ` pin every contact at μ. Without it, playback gets the

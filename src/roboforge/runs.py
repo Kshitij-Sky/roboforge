@@ -17,7 +17,9 @@ overrides frozen in its manifest. ``code_drift()`` warns when the code has moved
 a resumed run behaves as one training: ``checkpoint(4700)`` finds ``model_4700.pt`` in the
 ancestor that saved it. An ancestor contributes only checkpoints up to the iteration its child
 resumed from, the weights that led to this run. Later checkpoints of an ancestor belong to a
-branch this run abandoned. Folders stay separate and are never rewritten: a resume from an
+branch this run abandoned. A resumed run saves ``model_<start>`` again after its first update,
+one update past its label; the ancestor's file is the genuine one, the weights the resume
+started from, so it is the one served. Folders stay separate and are never rewritten: a resume from an
 earlier checkpoint cannot overwrite the later ones, and each folder keeps the manifest, code
 patch and configs of the process that trained it.
 
@@ -171,12 +173,13 @@ class Run:
 
     def checkpoints(self) -> list[tuple[int, Path]]:
         """Every checkpoint in this run's history, across its resume chain (oldest first). Where
-        two folders hold the same iteration (a resume saves its start again), the newer one wins."""
+        two folders hold the same iteration, the ancestor's wins: a resume re-saves its start
+        iteration one PPO update later under the same name."""
         merged: dict[int, Path] = {}
         for run, upto in reversed(self.lineage()):
             for i, p in run.own_checkpoints():
                 if upto is None or i <= upto:
-                    merged[i] = p
+                    merged.setdefault(i, p)
         return sorted(merged.items())
 
     def checkpoint(self, which: str | int = "latest") -> Path:

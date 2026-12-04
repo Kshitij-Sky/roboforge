@@ -1,9 +1,13 @@
-# Stairs, blind actor (critic sees the height scan). Terrain: roboforge/terrains.py "stairs"
-# grid (70% stair pyramids, risers 0.05-0.25 m by curriculum row). Task: tasks/locomotion/stairs.py.
-description: B2-W stairs grid, blind actor, Newton
-task: RoboForge-Velocity-Stairs-B2W-v0
+# Stairs, blind actor (critic sees the height scan), front-reach stance. Fresh run 2026-12-04 (Sky).
+# Task: tasks/locomotion/stairs.py B2WStairsReachEnvCfg: front wheel centres at the body's front face.
+# Terrain: roboforge/terrains.py "stairs" grid: 70% stair pyramids, risers 0.05-0.25 m by curriculum
+# row, treads 0.20-0.40 m per tile. Contact friction: robot_lab's 0.3-1.0 per body (benchmarks B4).
+# Baseline to compare against: b2w_stairs_mu1, checkpoint 9700 (friction 1.0 on every contact,
+# 0.30 m treads, robot_lab's stance). Its runs keep their own frozen copy of this file.
+description: B2-W stairs grid, blind actor, front-reach stance, Newton
+task: RoboForge-Velocity-Stairs-B2W-Reach-v0
 physics: newton_mjwarp
 num_envs: 4096
-max_iterations: 5000
+max_iterations: 10000
 seed: 42
 overrides: {}

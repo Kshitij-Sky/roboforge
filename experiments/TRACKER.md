@@ -21,6 +21,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
 | Watch + drive a policy (native viewer, RoboForge side panel) | `uv run rf play <run> [--envs 9] [--train-conditions]`. Keys: I/K forward/back, J/L sideways, U/O turn. With no `--terrain`, a rough/stairs run plays on its own training grid; the camera starts on robot 0 ("Camera to robot", "Follow robot" in the panel) |
 | …on terrain (needs a relaunch) | `--terrain stairs\|stairs_up\|stairs_down\|rough\|slope_up\|slope_down\|boxes\|mixed --difficulty 0..1`: a 5 × 5 (or larger) grid of 8 m tiles |
 | Benchmark a checkpoint (speed sweep, flat) | `uv run rf eval <run> [--axis forward\|lateral\|yaw] [--checkpoint 1000] [--physics ovphysx]` |
+| Compare the fresh stairs run with the baseline | same command for both, e.g. `uv run rf eval b2w_stairs_mu1 --axis yaw --friction 0.5` and `uv run rf eval b2w_stairs --axis yaw --friction 0.5`; then `uv run rf compare` |
 | …at a known friction | `--friction 0.5` on `rf play` or `rf eval`: every contact at that μ. Default: the task's random 0.3–1.0 per body |
 | Side-by-side | `uv run rf compare <run> <run>` |
 
@@ -75,11 +76,34 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | 2026-11-12 attempt **crashed at iteration 122** (CUDA error 999 in OVPhysX's GPU contact view, then hung until timeout); see benchmarks known issues | ⬜ needs a retry (Sky's go) |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
-| `b2w_stairs` | Can B2-W climb and descend stairs (risers 5→25 cm by curriculum) **blind**? Critic sees the height scan | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky to fix yaw). Latest checkpoint **9800**. Sky: behaves well, but **does not turn**: yaw 0.00 rad/s at every command. Root cause: Newton pins wheel friction at 1.0, where B2-W's 20 N·m wheels cannot skid-steer (benchmarks B4, root cause 2026-12-04). Friction fix and random treads (0.20–0.40 m per tile) in the task since 2026-12-04 | ⏸ fine-tune waits on the front-reach pose decision |
+| `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | — | ⬜ waiting for Sky's go; compare against `b2w_stairs_mu1` 9700 |
+| `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | Chain `20261203-183721` (0→203) → `20261203-185231` (200→9742; killed by a Windows-update reboot at 03:19 on 4 Dec) → `20261204-060208` (9700→9841, stopped by Sky). **Final: `20261203-185231/model_9700.pt`** (Sky), where the run ended; 9800 deleted (Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 Fresh stairs recipe (Sky: fresh run rather than a fine-tune).
+  - The old runs are now `b2w_stairs_mu1`, with folder and manifests renamed. Final checkpoint:
+    `20261203-185231/model_9700.pt`, where that run ended. `model_9800.pt` went to the Recycle Bin.
+  - Chain rule corrected: where a resume re-saves its start iteration, the ancestor's file is
+    served. RSL-RL saves `model_<start>` again after one more update; the two 9700 files differ
+    by up to 1.6% in actor weights `[MEAS]`. Earlier I had the newer copy win.
+  - New task `RoboForge-Velocity-Stairs-B2W-Reach-v0`: front thigh 0.80 → 0.532 rad, front calf
+    −1.50 → −1.460 rad `[WB]`, rear legs unchanged. Mirror reward taken about the default pose (robot_lab's
+    raw-angle term would charge the stance 0.073 per step). The old task is unchanged, so old
+    checkpoints replay.
+  - Stance measured on the spawned model, Newton, legs held with probe gains Kp 1000 / Kd 40 `[MEAS]`:
+
+    | | front wheel x | wheelbase | front load | front calf τ | front thigh τ | rear calf τ |
+    |---|---|---|---|---|---|---|
+    | robot_lab stance | +0.303 m | 0.657 m | 51.7% | 41–44 N·m | ~1 N·m | 37–41 N·m |
+    | reach stance | +0.431 m | 0.785 m | 44.7% | 46–48 N·m | 25–29 N·m | 39–44 N·m |
+
+    The body is level at the default pose in both (all four wheels 0.511–0.512 m below the hips).
+  - At robot_lab's Kp 160, zero action is a squat in both stances (rear legs sag ~0.4 rad, tilt
+    14–17° `[MEAS]`). A trained policy holds its stance with an action offset.
+  - `scripts/gate_spawn.py stand` now reports the stance; new `--flat` and probe-only `--leg-kp`.
+    Tests 71/71.
 - 2026-12-04 Stair treads drawn per tile, 0.20–0.40 m `[CFG]` (Sky: margin either side of the
   0.254 m IRC / 0.279 m IBC minimums `[3P]`); robot_lab's 0.30 m was fixed on every tile.
   - Risers were already random per tile within their row's band (5–25 cm across rows).

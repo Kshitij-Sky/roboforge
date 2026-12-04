@@ -3,7 +3,8 @@
   props    dump the spawned articulation (names, masses, inertias, limits, drive settings,
            actuator groups) and the task config (robot excluded) for one task, as JSON
   compare  diff two dumps; exit 1 on any difference
-  stand    zero actions for N steps: the robot must hold its stand (tilt, height, limits, PD sag)
+  stand    zero actions for N steps: the robot must hold its stand (tilt, height, limits, PD sag);
+           also reports the stance (wheel centres in the base frame, front/rear load), ungated
 
 Gate 1 (pure swap of source): props of robot_lab's B2-W task == props of
 RoboForge-Velocity-Flat-unitree_b2w-v0, field for field.
@@ -20,6 +21,13 @@ training run holds the GPU.
     uv run python scripts/gate_spawn.py props --task RoboForge-Velocity-Flat-unitree_b2w-v0 --out b.json
     uv run python scripts/gate_spawn.py compare a.json b.json
     uv run python scripts/gate_spawn.py stand --task RoboForge-Velocity-Flat-v1_wheeled_quad-v0 --physics ovphysx
+    uv run python scripts/gate_spawn.py stand --task RoboForge-Velocity-Stairs-B2W-Reach-v0 --flat
+    uv run python scripts/gate_spawn.py stand --task RoboForge-Velocity-Stairs-B2W-Reach-v0 --flat --leg-kp 1000 --leg-kd 40
+
+At robot_lab's B2-W gains (Kp 160) zero action is a squat: the rear legs sag ~0.4 rad and the
+base tilts ~15 deg on both stairs stances `[MEAS]` 2026-12-04, so the tilt check fails; a
+trained policy holds its stance with an action offset. --leg-kp (probe only) holds the default
+pose so the stance report shows the designed stance's load split.
 """
 
 from __future__ import annotations
@@ -27,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -137,13 +146,22 @@ def cmd_stand(a) -> int:
     The size of the sag is reported, not gated: it is set by the PD stiffness (estimated for v1),
     which is a gains question, not a spawn fault.
     """
-    import re
-
     import torch
 
     from roboforge.isaac_session import as_torch, session
 
-    with session(a.task, None, physics=a.physics, env_cfg_hook=_strip_gate(_quiet(a.envs))) as s:
+    def hook(cfg):
+        _strip_gate(_quiet(a.envs))(cfg)
+        if a.flat:
+            from roboforge import terrains
+
+            terrains.apply(cfg, "flat", 0.5, a.envs)
+        if a.leg_kp is not None:
+            for name, act in cfg.scene.robot.actuators.items():
+                if not re.search(r"wheel|foot", name):
+                    act.stiffness, act.damping = a.leg_kp, a.leg_kd
+
+    with session(a.task, None, physics=a.physics, env_cfg_hook=hook) as s:
         env, robot = s.unwrapped, s.unwrapped.scene["robot"]
         dt = env.step_dt
         names = list(robot.joint_names)
@@ -164,6 +182,8 @@ def cmd_stand(a) -> int:
         tilt_max, z_settle, on_limit = 0.0, None, False
         for k in range(a.steps):
             s.env.step(zero)
+            if k == 0:
+                _report_stance(env, robot, "at the default pose (first step, in the air)", load=False)
             g = as_torch(robot.data.projected_gravity_b)
             tilt = torch.rad2deg(torch.acos((-g[:, 2]).clamp(-1, 1))).max().item()
             q = as_torch(robot.data.joint_pos)
@@ -188,6 +208,7 @@ def cmd_stand(a) -> int:
             pred = tq / kp[i].item() if kp[i] > 0 else float("nan")
             pd_worst = max(pd_worst, abs(e - pred))
             print(f"    {names[i]:<16} {e:+.4f} rad  {tq:+7.2f} N*m  {pred:+.4f} rad  (Kp {kp[i].item():g})")
+        _report_stance(env, robot, f"after {a.steps * dt:.0f} s of zero action")
         sink = z_settle - z_end
         checks = {
             f"tilt {tilt_max:.2f} deg < {a.max_tilt}": tilt_max < a.max_tilt,
@@ -200,6 +221,34 @@ def cmd_stand(a) -> int:
         ok = all(checks.values())
         print(f"{'PASS' if ok else 'FAIL'}: final height {z_end:.3f} m ({z_end - z0:+.3f} vs spawn)")
     return 0 if ok else 1
+
+
+def _report_stance(env, robot, when: str, load: bool = True) -> None:
+    """Wheel centres (the foot links) in the base frame and the share of weight on the front pair."""
+    from isaaclab.utils.math import quat_apply_inverse
+
+    from roboforge.isaac_session import as_torch
+
+    feet = [n for n in ("FL_foot", "FR_foot", "RL_foot", "RR_foot") if n in robot.body_names]
+    if len(feet) != 4:
+        return
+    ids = [robot.body_names.index(n) for n in feet]
+    root = as_torch(robot.data.root_pos_w)[:, None]
+    quat = as_torch(robot.data.root_quat_w)[:, None].expand(-1, 4, -1)
+    p = quat_apply_inverse(quat, as_torch(robot.data.body_pos_w)[:, ids] - root).mean(0).cpu()
+    print(f"  stance {when}, base frame (mean over envs): wheel centre x / y / z, m")
+    for n, (x, y, z) in zip(feet, p.tolist()):
+        print(f"    {n:<8} {x:+.3f} {y:+.3f} {z:+.3f}")
+    print(f"    wheelbase {float(p[:2, 0].mean() - p[2:, 0].mean()):.3f} m, "
+          f"track {float(p[[0, 2], 1].mean() - p[[1, 3], 1].mean()):.3f} m")
+    sensor = env.scene.sensors.get("contact_forces") if hasattr(env.scene, "sensors") else None
+    if load and sensor is not None:
+        cid = [sensor.body_names.index(n) for n in feet]
+        fz = as_torch(sensor.data.net_forces_w)[:, cid, 2].mean(0).cpu()
+        total = float(fz.sum())
+        if total > 0:
+            print(f"    normal load FL FR RL RR {', '.join(f'{v:.0f}' for v in fz.tolist())} N; "
+                  f"front pair {float(fz[:2].sum()) / total:.1%} of {total:.0f} N")
 
 
 def _strip_gate(hook):
@@ -229,6 +278,9 @@ def main(argv=None) -> int:
     s.add_argument("--max-tilt", type=float, default=5.0)    # [CFG] gate threshold, deg
     s.add_argument("--max-sink", type=float, default=0.01)   # [CFG] gate threshold, m over 4 s
     s.add_argument("--pd-tol", type=float, default=0.01)     # [CFG] gate threshold, rad
+    s.add_argument("--flat", action="store_true", help="flat ground instead of the task's terrain")
+    s.add_argument("--leg-kp", type=float, help="probe only: leg stiffness, to hold the default pose")
+    s.add_argument("--leg-kd", type=float, default=50.0, help="leg damping with --leg-kp")
     a = ap.parse_args(argv)
     return {"props": cmd_props, "compare": cmd_compare, "stand": cmd_stand}[a.cmd](a)
 
