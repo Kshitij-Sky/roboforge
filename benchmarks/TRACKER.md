@@ -297,6 +297,11 @@ Newton-trained policies never find the turn; Newton physics can do it.**
   ~2.0). Why PPO widens the noise on PhysX is not established. Unconfirmed lead: PhysX's convex-hull
   wheels bounce (in contact 77–92% even at 1 m/s straight, against 95–96% on Newton), so wheel noise
   costs less tracking reward early in training.
+- **Sky's visual check (2026-12-04, `[OBS]`):** the PhysX policy follows yaw commands on both
+  engines, but on Newton it behaves very differently. Turning feels heavily resisted, as if friction
+  were too high, and it answers keyboard commands with large movements in the opposite direction. On
+  PhysX it is stable. **Parked for a deeper study (Sky); nothing measured so far explains it.** The
+  stairs policy trains on PhysX meanwhile (`b2w_stairs_physx`).
 
 **Lateral motion works from 0.5 m/s.** robot_lab zeroes commands below 0.2 m/s in training, so
 small commands go nearly untracked.
@@ -338,7 +343,8 @@ Later eval files also record their full argv.
 - **PN (2026-12-04):** the PhysX-trained flat policy (`b2w_flat_default_physx`, 1999) drives on
   Newton: 1.27 m/s at a 1.0 m/s command (1.14 on PhysX), and turns 0.33 rad/s at a 1.0 rad/s command
   (0.53 on PhysX) `[MEAS]` (`scripts/turn_probe.py`). Transfer works PhysX → Newton, not Newton →
-  PhysX. Only PhysX has learned to turn (B4).
+  PhysX. Only PhysX has learned to turn (B4). On Newton its turning is resisted and it pushes back
+  against commands (Sky `[OBS]`, B4).
 
 ## Done
 

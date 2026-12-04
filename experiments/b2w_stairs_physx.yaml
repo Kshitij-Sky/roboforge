@@ -1,0 +1,16 @@
+# Stairs on PhysX (kit-less OVPhysX), 10 000 iterations. Sky 2026-12-04: robot_lab's B2-W learns to turn
+# in place on PhysX and never on Newton (benchmarks B4), so the stairs policy trains on PhysX.
+# Task: tasks/locomotion/stairs.py B2WStairsReachEnvCfg (same as b2w_stairs): blind actor, critic sees the
+# height scan, front wheel centres at the body's front face.
+# Terrain: roboforge/terrains.py "stairs" training mix: 35% stairs up, 35% down, 15% flat, 15% mild rough;
+# risers 0.05-0.25 m by curriculum row, treads 0.20-0.40 m drawn per tile. Contact friction 0.3-1.0 per
+# robot body (ground 0.3, combine max: the same mu on PhysX and Newton).
+# Compare with: b2w_stairs_mu1 9700 (Newton, mu 1.0, robot_lab stance, climbs, never turns) and
+# b2w_flat_default_physx 1999 (flat, PhysX, turns).
+description: B2-W stairs grid, blind actor, front-reach stance, PhysX
+task: RoboForge-Velocity-Stairs-B2W-Reach-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

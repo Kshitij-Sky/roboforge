@@ -58,7 +58,7 @@ Run everything from `D:\RoboForge\roboforge` in PowerShell, after `. .\scripts\e
     processes' manifests, code patches and configs in one folder.
 - `--detach` gives the trainer a hidden console. There is no window; closing one killed a run on
   2026-12-03. Watch progress with `rf runs` or TensorBoard:
-  `uv run tensorboard --logdir logssl_rl2w_stairs`.
+  `uv run tensorboard --logdir logs/rsl_rl` (every run; filter by name in the left panel).
 
 **Where policies come from:** every checkpoint listed by `rf runs` was trained on this laptop.
 "default" in an experiment name means robot_lab's task config unchanged; it does **not** mean a
@@ -74,15 +74,24 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 | Experiment | Question it answers | Runs | Result |
 |---|---|---|---|
 | `b2w_flat_default` | How good is robot_lab's B2-W, unchanged, on Newton? | `unitree_b2w_flat/2026-11-12_19-47-06` (adopted, 1500 it) | Forward 0.5→4.17 m/s tracked (+4–8%), 0 falls; sideways from 0.5 m/s; **does not turn in place**; drives at ~20–25% speed on PhysX (benchmarks B4/B5) |
-| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | `20261204-095014` (2000 it, 2026-12-04, Sky's go; robot_lab's task unchanged). The 2026-11-12 attempt crashed at iteration 122 (benchmarks known issues) | ✅ **learns to turn**: yaw error 0.68 → 0.22 rad/s by 2000, where the same config on Newton stays at 0.68 `[MEAS]`; xy error 0.25. Turns 0.53 rad/s at a 1.0 command with skid-steer plus legs; the same checkpoint turns 0.33 rad/s on Newton at μ 1.0 (benchmarks B4, B5) |
+| `b2w_flat_default_physx` | Same, trained on PhysX: which engine learns to drive? | `20261204-095014` (2000 it, 2026-12-04, Sky's go; robot_lab's task unchanged). The 2026-11-12 attempt crashed at iteration 122 (benchmarks known issues; folder deleted 2026-12-04) | ✅ **learns to turn**: yaw error 0.68 → 0.22 rad/s by 2000, where the same config on Newton stays at 0.68 `[MEAS]`; xy error 0.25. Turns 0.53 rad/s at a 1.0 command with skid-steer plus legs; the same checkpoint turns 0.33 rad/s on Newton at μ 1.0 (benchmarks B4, B5). Sky's visual check 2026-12-04 `[OBS]`: it turns on both engines, but on Newton it behaves very differently: turning feels heavily resisted, as if friction were too high, and it answers keyboard commands with large movements in the opposite direction. On PhysX it is stable. Parked for a deeper study. Its speed is not a throughput measurement: the GPU was also playing video |
 | `b2w_flat_realrange` | Does the real envelope (4.17 m/s, 40 N·m) raise top speed? | — (the 110-it run started without OK was deleted 2026-12-03) | ⬜ waiting for Sky's go |
 | `go2w_flat_default` | Go2-W baseline (second robot class) | — | ⬜ waiting for Sky's go |
 | `b2w_stairs` | Fresh 2026-12-04 (Sky): does B2-W climb better, and turn, with robot_lab's 0.3–1.0 contact friction, treads drawn per tile (0.20–0.40 m) and the **front-reach stance** (front wheel centres at the body's front face, wheelbase 0.657 → 0.785 m `[MEAS]`)? Blind actor. Task `RoboForge-Velocity-Stairs-B2W-Reach-v0` | `20261204-074928` (Sky; stopped by Sky at 2000) | ⏹ **did not learn to turn**: yaw error 0.684–0.697 rad/s from iteration 200 to 1890, the never-turns level, same as the baseline `[MEAS]` (benchmarks B4) |
 | `b2w_stairs_mu1` | **Frozen baseline** (was `b2w_stairs`, renamed 2026-12-04): blind stairs with every contact at μ 1.0, fixed 0.30 m treads, robot_lab's stance | `20261203-185231` (resumed at 200, trained to 9742; killed by a Windows-update reboot at 03:19 on 4 Dec). **Final: `model_9700.pt`** (Sky). The 0→203 run before it and the 9700→9841 resume after it (with 9800 and its yaw evals, numbers kept in benchmarks B4) were deleted 2026-12-04 (Sky; Recycle Bin) | ✅ climbs well (Sky), **does not turn**: yaw 0.00 rad/s at every command (benchmarks B4). No experiment file: retraining it under today's code would not reproduce it; each run keeps its frozen copy |
+| `b2w_stairs_physx` | Sky 2026-12-04: the stairs policy on PhysX, 10 000 iterations, because only PhysX has learned to turn (benchmarks B4). Same task as `b2w_stairs`: front-reach stance, risers 0.05–0.25 m by curriculum row, treads 0.20–0.40 m per tile, 35% stairs up + 35% down + 15% flat + 15% mild rough, contact μ 0.3–1.0 per body | — | ⬜ ready for Sky to start. The task builds and spawns on PhysX (256 robots; stance as designed: front wheel x +0.431 m, wheelbase 0.785 m `[MEAS]`) |
 | `b2w_stairs_perceptive` | Same with the 1.6 × 1.0 m height scan in the actor: how much does seeing the steps help? | — | ⬜ waiting for Sky's go |
 
 ## Done
 
+- 2026-12-04 New experiment `b2w_stairs_physx` (Sky: stairs on PhysX, 10 000 iterations). Spawn check on
+  PhysX passes the build (256 robots on the stairs grid). Sky's visual check of the PhysX flat policy
+  on Newton noted and parked (benchmarks B4). Fixed the TensorBoard command above (its backslashes had
+  turned into control characters).
+- 2026-12-04 Nov-12 smoke runs deleted (Sky; Recycle Bin): 11 folders, the B1 throughput runs
+  (30 iterations each; B2-W flat ×6, rough ×2, Go2-W flat, rough) and the PhysX attempt that crashed
+  at 122. Their numbers stay in benchmarks B1. Kept: the Newton flat 1 500 run and the PhysX flat
+  2 000 run, the reference pair for the parked Newton yaw study.
 - 2026-12-04 `b2w_flat_default_physx` trained (Sky: run robot_lab's own task and find what differs).
   - Config diff: our stairs task = robot_lab's rough task except terrain, ground friction, stance and the
     mirror term; the PhysX and Newton flat runs differ only in the physics block `[CFG]`.

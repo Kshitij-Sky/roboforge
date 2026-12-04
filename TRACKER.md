@@ -19,10 +19,11 @@ description pipeline (P1) has started.
   - Flat ground trains at 49k steps/s sustained, rough at ~26k (4096 envs, ≤ 3.2 GB VRAM).
     Heat is the limit (87 °C, −12%).
   - Forward speed tracks to the real rated 4.17 m/s in sim. *Correction: the earlier "tops out
-    at 1.8 m/s" was a reset artifact, retracted 2026-11-13.* Turning in place was not learned.
+    at 1.8 m/s" was a reset artifact, retracted 2026-11-13.* Turning in place is never learned on Newton.
   - On PhysX the same policy drives at ~20–25% of the command. Lead: the wheel collision is a
     mesh that the converter turns into a convex hull (G2.3).
-- PhysX training crashed (CUDA 999 at iteration 122); a retry waits for Sky's go.
+- PhysX trains (2 000-iteration B2-W flat run, 2026-12-04) and learns to turn in place; with the same
+  config Newton never does (B4). Stairs move to PhysX (`b2w_stairs_physx`).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -40,7 +41,8 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Decide the next yaw experiment.** robot_lab's B2-W learns to turn on PhysX by ~1500 iterations (yaw error 0.22) and never on Newton; the PhysX policy turns on Newton too (benchmarks B4). Options: stairs on PhysX; Newton with wider exploration (tests the noise lead); fine-tune on Newton from the PhysX policy. Watch it first: `uv run rf play b2w_flat_default_physx --envs 9` | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Start the PhysX stairs run** (10 000 iterations, ≈ 14 h): `uv run rf train b2w_stairs_physx --detach --note "stairs on PhysX, 10k"`. TensorBoard: `uv run tensorboard --logdir logs/rsl_rl` | [experiments](experiments/TRACKER.md#experiments) |
+| 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
 
@@ -211,6 +213,11 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-04** Stairs move to PhysX (Sky): new experiment `b2w_stairs_physx`, 10 000 iterations,
+  ready to start; the task builds and spawns on PhysX. Sky's visual check: the PhysX policy turns
+  on both engines but is resisted and pushes back on Newton; parked for a deeper study (B4).
+  The 11 Nov-12 smoke-run folders went to the Recycle Bin (Sky); their numbers stay in B1.
 
 - **2026-12-04** PhysX training (Sky: run robot_lab's own task, find what differs).
   - robot_lab's B2-W flat task, unchanged, learns to turn on PhysX (yaw error 0.68 → 0.22 by 2000)
