@@ -40,10 +40,14 @@ STEP_WIDTH_M = (0.20, 0.40)   # [CFG] tread depth, uniform per tile. Sky 2026-12
 #                               real stairs (code minimums 0.254 m IRC, 0.279 m IBC [3P]). robot_lab: 0.30 fixed
 PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 
-# Tall stairs (Sky 2026-12-05): risers 0.20-0.40 m by difficulty, one standard tread everywhere. Every
-# riser is taller than the B2-W wheel radius (0.113 m [URDF]), so no row can be rolled up. Real building
-# stairs top out below this range (riser max 0.197 m IRC, 0.178 m IBC [3P]).
-TALL_RISER_M = (0.20, 0.40)   # [CFG] Sky 2026-12-05
+# Tall stairs (Sky 2026-12-05): risers 0.10-0.40 m by difficulty, one standard tread everywhere.
+# Floor first set at 0.20 m (Sky's range 0.20-0.40): robot_lab's task stalled in row 0, curriculum level
+# 3.5 -> 0.09 by iteration 1000 and flat to 2107 [MEAS, run deleted]; its PhysX baseline on the old grid
+# made 43 step-ups/min at 0.05-0.07 m risers, 16 at 0.15-0.17 m, 9 at 0.19-0.21 m [MEAS, stair_probe].
+# So rows 0-2 (0.10-0.19 m) are heights that policy already climbs; rows 3-9 are Sky's range. Only row 0
+# is near the B2-W wheel radius (0.113 m [URDF]). Real building stairs: riser max 0.197 m IRC,
+# 0.178 m IBC [3P], i.e. rows 0-2.
+TALL_RISER_M = (0.10, 0.40)   # [CFG] Sky 2026-12-05 (top), floor lowered from 0.20 the same day
 STANDARD_TREAD_M = 0.30       # [CFG] robot_lab / Isaac Lab; code minimums 0.254 m IRC, 0.279 m IBC [3P]
 
 
