@@ -27,9 +27,10 @@ description pipeline (P1) has started.
 - **Yaw is solved by training on PhysX** (Sky 2026-12-04: the stairs policy "yaws perfectly").
 - The PhysX stairs run (10 000) drives but backs off when a riser stops a wheel (Sky). robot_lab's B2-W
   rewards pay nothing for lifting a leg. The stair-stepping run (10 000) came out worse: legs keep
-  rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next is
-  robot_lab's task on a stairs-only grid (risers 0.10–0.40 m) still backs off (Sky). Next:
-  diagonal stair-climb rewards that cannot be farmed (`b2w_stairs_climb_physx`).
+  rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next was
+  robot_lab's task on a stairs-only grid (risers 0.10–0.40 m); it still backs off (Sky). The diagonal
+  stair-climb rewards (`b2w_stairs_climb_physx`, running since 15:54) took the curriculum level from
+  0.27 to 5.6 between iterations 1200 and 1848 `[MEAS]`; the diagonal rule is not learned yet.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -47,7 +48,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the diagonal stair-climb run** (`b2w_stairs_climb_physx`: tall stairs + climb, lift, diagonal, reverse and air-time terms, PhysX, 20 000 iterations): `uv run rf train b2w_stairs_climb_physx --detach --note "diagonal climb rewards"`. Fallback if it fails: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Running since 15:54** (`20261205-155458`, diagonal stair-climb rewards, 20 000 iterations): curriculum level 0.27 → 5.6 between 1200 and 1848 `[MEAS]`, still rising; diagonal rule not learned yet. Check `model_1800` on up tiles near its level (0.265 m risers): `uv run rf play b2w_stairs_climb_physx --checkpoint 1800 --terrain stairs_tall_up --difficulty 0.55 --envs 9`. Fallback if it stalls: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
