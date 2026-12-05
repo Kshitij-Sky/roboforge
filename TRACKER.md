@@ -30,7 +30,7 @@ description pipeline (P1) has started.
   rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next was
   robot_lab's task on a stairs-only grid (risers 0.10–0.40 m); it still backs off (Sky). The diagonal
   stair-climb rewards (`b2w_stairs_climb_physx`, running since 15:54) took the curriculum level from
-  0.27 to 5.6 between iterations 1200 and 1848 `[MEAS]`; the diagonal rule is not learned yet.
+  0.27 to ~6.5 by iteration 2000 `[MEAS]`; at 2600 it climbs with the diagonal alternation (Sky).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -48,7 +48,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Running since 15:54** (`20261205-155458`, diagonal stair-climb rewards, 20 000 iterations): curriculum level 0.27 → 6.5 between 1200 and ~2000, flat since `[MEAS]`; metres climbed per episode down 26% from their 1600 peak; diagonal pairs per metre climbed unchanged (1.07–1.10), so the diagonal rule is not being learned. Check up tiles at its level (0.30 m risers): `uv run rf play b2w_stairs_climb_physx --checkpoint 2500 --terrain stairs_tall_up --difficulty 0.65 --envs 9`. Stop at ~4 000 if the level is still under 7 and climbing per episode keeps falling. Fallback if it stalls: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Running since 15:54** (`20261205-155458`, diagonal stair-climb rewards, 20 000 iterations): curriculum level 0.27 → 6.5 between 1200 and ~2000, flat since `[MEAS]`; metres climbed per episode down 26% from their 1600 peak. Sky at `model_2600`: climbs amazingly with the diagonal alternation; pose loose, body close to the stairs (nothing in the reward asks for body height). Stop at ~4 000 if the level is still under 7 and climbing per episode keeps falling. Fallback if it stalls: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -220,6 +220,10 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-05** Climb run at 2600 climbs with the diagonal alternation (Sky). Climb scalars added to
+  TensorBoard for the next run or a resume: level per tile type, climbing and non-diagonal lifts per
+  robot-minute per type, pairs per metre, lift per climb (`Curriculum/climb/*`).
 
 - **2026-12-05** Tall-stairs run stopped at 2223 and deleted: still backs off (Sky). Diagonal
   stair-climb rewards built (`stair_climb.py`, experiment `b2w_stairs_climb_physx`, `climb_probe.py`):

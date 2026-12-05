@@ -38,6 +38,22 @@ Terms (zero off the stairs tiles; joint_pos_penalty is robot_lab's there):
                   regain contact at once), capped at AIR_CAP_S; grows the longer a wheel stays up
   joint_pos_penalty  robot_lab's posture penalty with a blocked or lifted wheel's leg left out
 
+TensorBoard (curriculum term `climb`, Sky 2026-12-05: the plateau at level ~6.5 could not be read
+from the mean level or from the episode rewards), under Curriculum/climb/:
+  level_<type>             mean curriculum row of the robots assigned to each tile type (up, down):
+                           Curriculum/terrain_levels averages the two
+  climb_m_per_min_<type>   metres climbed (paid, summed over the four wheels) per robot-minute, by
+                           the robot's assigned tile type; scripts/climb_probe.py reports the same unit
+  diag_s_per_min_<type>    non-diagonal lifted pair-seconds per robot-minute, by assigned tile type:
+                           down tiles have nothing to climb, so their lifts are not climbing steps
+  diag_pairs_per_m         non-diagonal lifted pair-seconds (all tiles) per metre climbed: falls if the
+                           gait changes (stair_diagonal also falls when the policy simply climbs less).
+                           Counts overlaps, not the gait: at 2600 Sky saw it alternate diagonals while
+                           this read ~1.07
+  lift_per_climb           metres lifted per metre climbed: far above 1 means lift is being farmed
+Rates are decayed sums over every robot and step (LOG_DECAY: about one RSL-RL iteration); ratios
+stop at RATIO_CAP while almost nothing is climbed.
+
 Every threshold and weight here is [CFG], set by reasoning, not measured; scripts/climb_probe.py
 measures what the terms see.
 """
@@ -69,6 +85,9 @@ CLEARANCE_M = 0.03  # [CFG] lift paid up to one riser plus this
 CAP_DEFAULT_M = 0.45  # [CFG] cap where the riser is unknown (no curriculum grid): 0.40 m riser + clearance
 AIR_GRACE_S = 0.30  # [CFG] free air time per wheel: a free fall off a 0.40 m riser takes 0.29 s [WB]
 AIR_CAP_S = 1.0  # [CFG] the excess air time stops growing here
+LOG_DECAY = 0.96  # [CFG] per env step: logged rates average ~25 steps (an RSL-RL iteration is 24)
+RATIO_CAP = 10.0  # [CFG] logged ratios stop here (nothing climbed yet: the denominator is ~0)
+LOG_COLS = ("robot_s", "climb_m", "lift_m", "diag_ps")  # columns of the decayed sums, per tile type
 
 FORBIDDEN = ((0, 1), (2, 3), (0, 2), (1, 3))  # FL+FR, RL+RR, FL+RL, FR+RR (WHEELS order)
 
@@ -170,6 +189,26 @@ def diagonal_violations(lifted: torch.Tensor) -> torch.Tensor:
     return sum((lifted[:, a] & lifted[:, b]).float() for a, b in FORBIDDEN)
 
 
+def log_accumulate(acc: torch.Tensor, group: torch.Tensor, vals: torch.Tensor,
+                   decay: float = LOG_DECAY) -> torch.Tensor:
+    """Decayed sums per tile type: acc (T, len(LOG_COLS)), group (N,) type index, vals (N, len(LOG_COLS))."""
+    return acc * decay + torch.zeros_like(acc).index_add_(0, group, vals.to(acc.dtype))
+
+
+def log_rates(acc: torch.Tensor, level_sum: torch.Tensor, level_n: torch.Tensor,
+              types: tuple[str, ...]) -> dict[str, float]:
+    """The TensorBoard scalars from the decayed sums and the per-type curriculum rows (one GPU sync)."""
+    tot = acc.sum(0)
+    climb = tot[1].clamp(min=1e-9)
+    vec = torch.cat([level_sum / level_n.clamp(min=1),
+                     acc[:, 1] / acc[:, 0].clamp(min=1e-9) * 60.0,
+                     acc[:, 3] / acc[:, 0].clamp(min=1e-9) * 60.0,
+                     (tot[3] / climb).clamp(max=RATIO_CAP)[None], (tot[2] / climb).clamp(max=RATIO_CAP)[None]])
+    keys = ([f"level_{t}" for t in types] + [f"climb_m_per_min_{t}" for t in types]
+            + [f"diag_s_per_min_{t}" for t in types] + ["diag_pairs_per_m", "lift_per_climb"])
+    return dict(zip(keys, vec.tolist()))
+
+
 def riser_caps(gen_cfg) -> list[float]:
     """Per curriculum row: the tallest riser that row can draw plus CLEARANCE_M."""
     stairs = [s for s in gen_cfg.sub_terrains.values() if hasattr(s, "step_height_range")]
@@ -200,13 +239,19 @@ class ClimbState:
         n = env.num_envs
         self.climb = Climb.zeros(n, device=env.device)
         self.step = -1
+        self.started = False  # the first advance is fresh for every robot (see advance)
         self.stair_tile = None  # (rows, cols) bool; None: one plane or a random layout, every tile counts
         self.cap_row = None
+        self.type_of_tile = None  # (rows, cols) index into self.types, for the TensorBoard split
+        self.types: tuple[str, ...] = ("all",)
         gen = env.cfg.scene.terrain.terrain_generator
         origins = getattr(env.scene.terrain, "terrain_origins", None)
         if gen is not None and origins is not None and getattr(gen, "curriculum", False):
             layout = terrains.tile_layout(gen)
             self.stair_tile = torch.tensor([[k in STAIR_TILES for k in row] for row in layout], device=env.device)
+            kinds = list(dict.fromkeys(k for row in layout for k in row))
+            self.types = tuple(k.removeprefix("stairs_") for k in kinds)
+            self.type_of_tile = torch.tensor([[kinds.index(k) for k in row] for row in layout], device=env.device)
             self.cap_row = torch.tensor(riser_caps(gen), device=env.device)
             self.size = tuple(float(s) for s in gen.size)
             self.corner = origins[0, 0, :2] - torch.tensor(self.size, device=env.device) / 2  # origins: tile centres
@@ -218,6 +263,25 @@ class ClimbState:
         self.moving = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.fresh = torch.ones(n, dtype=torch.bool, device=env.device)
         self.cmd_dir_b = torch.zeros(n, 2, device=env.device)
+        self.log_acc = torch.zeros(len(self.types), len(LOG_COLS), device=env.device)
+
+    def assigned_type(self, env) -> torch.Tensor:
+        """(N,) index into self.types of each robot's curriculum tile (where it spawns), 0 without a grid."""
+        terrain = env.scene.terrain
+        levels, cols = getattr(terrain, "terrain_levels", None), getattr(terrain, "terrain_types", None)
+        if self.type_of_tile is None or levels is None or cols is None:
+            return torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
+        return self.type_of_tile[levels, cols]
+
+    def log(self, env) -> dict[str, float]:
+        """Curriculum/climb/* scalars (see the module docstring)."""
+        group = self.assigned_type(env)
+        levels = getattr(env.scene.terrain, "terrain_levels", None)
+        levels = torch.zeros(env.num_envs, device=env.device) if levels is None else levels.float()
+        nt = len(self.types)
+        level_sum = torch.zeros(nt, device=env.device).index_add_(0, group, levels)
+        level_n = torch.zeros(nt, device=env.device).index_add_(0, group, torch.ones_like(levels))
+        return log_rates(self.log_acc, level_sum, level_n, self.types)
 
     def _tiles(self, xy):
         if self.stair_tile is None:
@@ -240,6 +304,9 @@ class ClimbState:
 
         xy = _t(robot.data.root_pos_w)[:, :2]
         self.fresh = env.episode_length_buf <= 1  # first step after a reset: positions jumped
+        if not self.started:  # RSL-RL starts with random episode lengths: no robot reads as just reset, and
+            self.fresh = torch.ones_like(self.fresh)  # one on a pyramid top was paid its height above 0
+            self.started = True
         dq = torch.where(self.fresh, torch.zeros_like(speed), ((xy - self.prev_xy) * dir_w).sum(-1))
         self.prev_xy = xy.clone()
         self.on_stairs, cap = self._tiles(xy)
@@ -251,6 +318,11 @@ class ClimbState:
             self.climb, f_back=-(f[..., :2] * dir_w[:, None]).sum(-1), f_z=f[..., 2],
             f_norm=torch.linalg.norm(f, dim=-1), wheel_z=_t(robot.data.body_pos_w)[:, self.body_ids, 2],
             dq=dq, cap=cap, active=self.moving, fresh=self.fresh, dt=self.dt)
+
+        diag = diagonal_violations(self.out.lifted) * (self.on_stairs & self.upright & ~self.fresh).float()
+        vals = torch.stack([torch.full_like(speed, self.dt), self.out.climb_gain.sum(1), self.out.lift_gain.sum(1),
+                            diag * self.dt], dim=-1)
+        self.log_acc = log_accumulate(self.log_acc, self.assigned_type(env), vals)
 
 
 def state(env) -> ClimbState:
@@ -321,12 +393,21 @@ TERMS = {"stair_climb": stair_climb, "stair_lift": stair_lift, "stair_diagonal":
          "stair_reverse": stair_reverse, "stair_air_time": stair_air_time}
 
 
+def climb_log(env, env_ids) -> dict[str, float]:
+    """Curriculum term that changes nothing: Isaac Lab logs its dict as Curriculum/climb/<key> at resets."""
+    st = getattr(env, "_roboforge_climb", None)
+    return {} if st is None else st.log(env)  # None: the start-up reset, before the first step
+
+
 def add_terms(cfg, weights: dict[str, float] | None = None) -> None:
-    """Add the climb terms to a stairs task's reward cfg and swap in the climb posture penalty."""
+    """Add the climb terms to a stairs task's reward cfg, swap in the climb posture penalty and log the
+    climb scalars to TensorBoard."""
+    from isaaclab.managers import CurriculumTermCfg as CurrTerm
     from isaaclab.managers import RewardTermCfg as RewTerm
 
     w = {**WEIGHTS, **(weights or {})}
     for name, func in TERMS.items():
         setattr(cfg.rewards, name, RewTerm(func=func, weight=w[name]))
     cfg.rewards.joint_pos_penalty.func = joint_pos_penalty_climb
+    cfg.curriculum.climb = CurrTerm(func=climb_log)
 

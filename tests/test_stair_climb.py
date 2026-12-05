@@ -156,6 +156,30 @@ def test_diagonal_rule(lifted, count):  # WHEELS = FL, FR, RL, RR
     assert float(C.diagonal_violations(torch.tensor([lifted], dtype=torch.bool))[0]) == count
 
 
+def test_log_rates_split_by_type_and_ratios_are_per_metre():
+    acc = torch.zeros(2, len(C.LOG_COLS))  # types: up, down
+    group = torch.tensor([0, 0, 1, 1])
+    # one step of 0.02 s: up robots climb 0.10 and 0.05 m, lift 0.08 m; one non-diagonal pair on a down robot
+    vals = torch.tensor([[0.02, 0.10, 0.08, 0.0], [0.02, 0.05, 0.0, 0.0],
+                         [0.02, 0.0, 0.0, 0.02], [0.02, 0.0, 0.0, 0.0]])
+    acc = C.log_accumulate(acc, group, vals, decay=1.0)
+    r = C.log_rates(acc, torch.tensor([12.0, 18.0]), torch.tensor([2.0, 2.0]), ("up", "down"))
+    assert r["level_up"] == pytest.approx(6.0) and r["level_down"] == pytest.approx(9.0)
+    assert r["climb_m_per_min_up"] == pytest.approx(0.15 / 0.04 * 60)
+    assert r["climb_m_per_min_down"] == 0.0
+    assert r["diag_s_per_min_up"] == 0.0 and r["diag_s_per_min_down"] == pytest.approx(0.02 / 0.04 * 60)
+    assert r["diag_pairs_per_m"] == pytest.approx(0.02 / 0.15)
+    assert r["lift_per_climb"] == pytest.approx(0.08 / 0.15)
+
+
+def test_log_ratios_are_capped_before_anything_is_climbed_and_sums_decay():
+    acc = C.log_accumulate(torch.zeros(1, len(C.LOG_COLS)), torch.tensor([0]), torch.tensor([[0.02, 0.0, 0.0, 0.02]]))
+    r = C.log_rates(acc, torch.tensor([0.0]), torch.tensor([1.0]), ("all",))
+    assert r["diag_pairs_per_m"] == C.RATIO_CAP and r["lift_per_climb"] == 0.0
+    acc = C.log_accumulate(acc, torch.tensor([0]), torch.zeros(1, len(C.LOG_COLS)))
+    assert float(acc[0, 0]) == pytest.approx(0.02 * C.LOG_DECAY)
+
+
 def test_caps_follow_the_rows_of_the_tall_stairs_grid():
     pytest.importorskip("isaaclab.terrains")
     from roboforge import terrains
@@ -182,3 +206,4 @@ def test_climb_task_is_the_tall_task_plus_the_climb_terms():
     assert ours.scene.terrain.max_init_terrain_level == tall.scene.terrain.max_init_terrain_level == 5
     assert ours.scene.robot.init_state.joint_pos == tall.scene.robot.init_state.joint_pos
     assert ours.observations.policy.height_scan is None  # blind actor, as robot_lab
+    assert ours.curriculum.climb.func is C.climb_log and getattr(tall.curriculum, "climb", None) is None
