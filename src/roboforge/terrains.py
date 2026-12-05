@@ -31,7 +31,8 @@ import copy
 import dataclasses
 import math
 
-PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed")
+PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed",
+           "stairs_tall", "stairs_tall_up", "stairs_tall_down")
 
 TILE_M = 8.0                  # [CFG] Isaac Lab ROUGH_TERRAINS_CFG tile size
 STEP_HEIGHT_M = (0.05, 0.25)  # [CFG] riser height across difficulty 0 -> 1 (robot_lab: 0.05-0.23)
@@ -39,13 +40,21 @@ STEP_WIDTH_M = (0.20, 0.40)   # [CFG] tread depth, uniform per tile. Sky 2026-12
 #                               real stairs (code minimums 0.254 m IRC, 0.279 m IBC [3P]). robot_lab: 0.30 fixed
 PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 
+# Tall stairs (Sky 2026-12-05): risers 0.20-0.40 m by difficulty, one standard tread everywhere. Every
+# riser is taller than the B2-W wheel radius (0.113 m [URDF]), so no row can be rolled up. Real building
+# stairs top out below this range (riser max 0.197 m IRC, 0.178 m IBC [3P]).
+TALL_RISER_M = (0.20, 0.40)   # [CFG] Sky 2026-12-05
+STANDARD_TREAD_M = 0.30       # [CFG] robot_lab / Isaac Lab; code minimums 0.254 m IRC, 0.279 m IBC [3P]
 
-def _recipes() -> dict:
-    """name -> factory for one sub-terrain cfg (proportion set later)."""
+
+def _recipes(riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[float, float] = STEP_WIDTH_M) -> dict:
+    """name -> factory for one sub-terrain cfg (proportion set later). ``riser``: stair height range over
+    difficulty 0 -> 1; ``tread``: one depth, or a range the generator draws from per tile."""
     from isaaclab import terrains as tg
 
-    stairs = dict(step_height_range=STEP_HEIGHT_M, step_width=sum(STEP_WIDTH_M) / 2, platform_width=PLATFORM_M,
-                  border_width=1.0, holes=False)  # step_width is redrawn per tile by the generator
+    width = sum(tread) / 2 if isinstance(tread, tuple) else float(tread)  # a range is redrawn per tile
+    stairs = dict(step_height_range=tuple(riser), step_width=width, platform_width=PLATFORM_M,
+                  border_width=1.0, holes=False)
     slope = dict(slope_range=(0.0, 0.6), platform_width=PLATFORM_M, border_width=0.25)  # 0.6 = ~31 deg
     return {
         "flat": lambda: tg.MeshPlaneTerrainCfg(proportion=1.0),
@@ -70,18 +79,29 @@ _MIXES = {
     "boxes": {"boxes": 1.0},
     "stairs": {"stairs_up": 0.5, "stairs_down": 0.5},
     "mixed": {k: 1.0 / 6 for k in ("rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes")},
+    "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
+    "stairs_tall_up": {"stairs_up": 1.0},
+    "stairs_tall_down": {"stairs_down": 1.0},
 }
+_PRESET_SIZES = {k: (TALL_RISER_M, STANDARD_TREAD_M) for k in ("stairs_tall", "stairs_tall_up", "stairs_tall_down")}
 
 # Training mixes. Stairs: 70% stair tiles (half up, half down), so flights recur every 8 m in
 # both directions; 15% flat for turning and recovery; 15% mild rough so the policy does not
 # overfit perfect floors.
 TRAINING_MIXES = {
     "stairs": {"stairs_up": 0.35, "stairs_down": 0.35, "flat": 0.15, "rough": 0.15},  # [CFG]
+    # Sky 2026-12-05: stairs only, half up and half down, tall risers, standard tread (see TALL_RISER_M)
+    "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
+}
+TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
+    "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
+    "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
 }
 
 
-def sub_terrains(mix: dict[str, float]) -> dict:
-    recipes = _recipes()
+def sub_terrains(mix: dict[str, float], riser: tuple[float, float] = STEP_HEIGHT_M,
+                 tread: float | tuple[float, float] = STEP_WIDTH_M) -> dict:
+    recipes = _recipes(riser, tread)
     out = {}
     for key, share in mix.items():
         cfg = recipes[key]()
@@ -125,7 +145,8 @@ def tile_layout(gen_cfg) -> list[list[str]]:
              for c in range(cols)] for r in range(rows)]
 
 
-def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float]):
+def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float],
+               riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[float, float] = STEP_WIDTH_M):
     from roboforge.terrain_gen import AlternatingTerrainGeneratorCfg
 
     # curriculum=True lays tile types out in columns (by proportion) and difficulty along rows,
@@ -134,8 +155,9 @@ def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, f
     return AlternatingTerrainGeneratorCfg(
         size=(TILE_M, TILE_M), border_width=20.0, num_rows=rows, num_cols=cols,
         horizontal_scale=0.1, vertical_scale=0.005, slope_threshold=0.75, use_cache=False,
-        curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix),
-        alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None, step_width_range=STEP_WIDTH_M,
+        curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix, riser, tread),
+        alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None,
+        step_width_range=tuple(tread) if isinstance(tread, tuple) else None,
     )
 
 
@@ -143,7 +165,42 @@ def training_generator(name: str, rows: int = 10, cols: int = 20):
     """Terrain for a training task: difficulty 0 -> 1 down the rows, tile types across the columns."""
     if name not in TRAINING_MIXES:
         raise ValueError(f"unknown training terrain '{name}' (have: {', '.join(TRAINING_MIXES)})")
-    return _generator(TRAINING_MIXES[name], rows, cols, (0.0, 1.0))
+    riser, tread = TRAINING_SIZES[name]
+    return _generator(TRAINING_MIXES[name], rows, cols, (0.0, 1.0), riser, tread)
+
+
+def describe(gen_cfg) -> list[str]:
+    """Plain-text summary of a terrain grid: tile types by column, stair sizes by row."""
+    layout = tile_layout(gen_cfg)
+    rows, cols = gen_cfg.num_rows, gen_cfg.num_cols
+    sx, sy = gen_cfg.size
+    out = [f"{rows} rows x {cols} columns of {sx:g} x {sy:g} m tiles ({rows * sx:g} m x {cols * sy:g} m); "
+           "difficulty rises along the rows (x)"]
+    runs, start = [], 0
+    for c in range(1, cols + 1):
+        if c == cols or {layout[r][c] for r in range(rows)} != {layout[r][start] for r in range(rows)}:
+            kinds = sorted({layout[r][start] for r in range(rows)})
+            board = " (checkerboard)" if len(kinds) == 2 else ""
+            runs.append(f"columns {start}-{c - 1}: {' / '.join(kinds)}{board}")
+            start = c
+    out += runs
+    stairs = [s for s in gen_cfg.sub_terrains.values() if hasattr(s, "step_height_range")]
+    if stairs:
+        lo, hi = stairs[0].step_height_range
+        d0, d1 = gen_cfg.difficulty_range
+        tread = getattr(gen_cfg, "step_width_range", None) or stairs[0].step_width
+        out.append(f"stair tread: {tread} m" + (" (drawn per tile)" if isinstance(tread, tuple) else " (every tile)"))
+        s0 = stairs[0]
+        n = None
+        if not isinstance(tread, tuple):  # Isaac Lab's pyramid: steps between border and platform, plus the platform
+            n = int((sx - 2 * s0.border_width - s0.platform_width) // (2 * tread) + 1) + 1
+            out.append(f"each flight: {n} risers from the tile edge to the centre platform")
+        for r in range(rows):
+            a = lo + (hi - lo) * (d0 + (d1 - d0) * r / rows)
+            b = lo + (hi - lo) * (d0 + (d1 - d0) * (r + 1) / rows)
+            flight = f", flight {n * a:.2f}-{n * b:.2f} m tall" if n else ""
+            out.append(f"  row {r}: risers {a:.3f}-{b:.3f} m{flight}")
+    return out
 
 
 def grid_for(num_envs: int, minimum: int = 5) -> tuple[int, int]:
@@ -208,7 +265,8 @@ def apply(cfg, name: str, difficulty: float, num_envs: int = 1, grid: tuple[int,
     rows, cols = grid or grid_for(num_envs)
     cols = max(cols, len(_MIXES[name]))  # one column per tile type at least, or a type goes missing
     cfg.scene.terrain.terrain_type = "generator"
-    cfg.scene.terrain.terrain_generator = _generator(_MIXES[name], rows, cols, (d, d))
+    riser, tread = _PRESET_SIZES.get(name, (STEP_HEIGHT_M, STEP_WIDTH_M))
+    cfg.scene.terrain.terrain_generator = _generator(_MIXES[name], rows, cols, (d, d), riser, tread)
     cfg.scene.terrain.max_init_terrain_level = None
     # playback never ends an episode at the edge or moves robots between rows
     terms = getattr(cfg, "terminations", None)

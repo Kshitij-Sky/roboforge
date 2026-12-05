@@ -23,6 +23,11 @@ randomization):
     against the command costs. Off the stairs tiles the rewards are Reach's. Same observations
     and actions as Reach, so Reach checkpoints load (scripts/stair_probe.py).
 
+Tall (Sky 2026-12-05): back to robot_lab's own B2-W rough task (rewards, stance, actuators,
+commands, randomisation, start rows 0-5), with only the terrain swapped for terrains "stairs_tall":
+stairs only, half up and half down, risers 0.20-0.40 m by curriculum row, 0.30 m treads everywhere.
+None of the variants above.
+
 Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
 benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
 
@@ -95,6 +100,17 @@ class B2WStairsEnvCfg(UnitreeB2WRoughEnvCfg):
         self.scene.terrain.max_init_terrain_level = START_ROW
         terrains.robot_lab_friction(self)  # robot_lab's 0.3-1.0 friction on Newton too (benchmarks B4)
         if type(self) is B2WStairsEnvCfg:  # robot_lab's pruning crashes if run twice
+            self.disable_zero_weight_rewards()
+
+
+@configclass
+class B2WStairsTallEnvCfg(UnitreeB2WRoughEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.terrain.terrain_generator = terrains.training_generator("stairs_tall")
+        # start rows: robot_lab's (0-5), not START_ROW
+        terrains.robot_lab_friction(self)  # on PhysX the same contact friction as robot_lab's; fixes Newton
+        if type(self) is B2WStairsTallEnvCfg:  # robot_lab's pruning crashes if run twice
             self.disable_zero_weight_rewards()
 
 

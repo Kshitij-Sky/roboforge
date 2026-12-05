@@ -9,6 +9,7 @@
     uv run rf play <run> [--checkpoint N] [--physics P]   watch + drive it in Newton's viewer window
     uv run rf eval <run> [--axis forward|lateral|yaw] [--checkpoint N] [--physics P] [--speeds ...]
     uv run rf compare <run> <run> ...
+    uv run rf terrain <experiment> [--envs 64]  its training terrain in Newton's viewer, robots standing
     uv run rf adopt <run_dir> --experiment <name>   register a run trained without rf
     uv run rf check [robot ...]                 robot package readiness: BLOCKER / TRAINING / FIDELITY
     uv run rf build [robot ...]                 write build/<robot>.urdf (+ MJCF for parametric robots)
@@ -215,6 +216,12 @@ def cmd_play(a) -> int:
     return play_main(argv)
 
 
+def cmd_terrain(a) -> int:
+    from .view_terrain import main as terrain_main
+
+    return terrain_main([a.experiment, "--envs", str(a.envs)] + (["--physics", a.physics] if a.physics else []))
+
+
 def cmd_eval(a) -> int:
     from .evaluate import main as eval_main
 
@@ -397,6 +404,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--friction", type=float, help="every contact at this friction (default: the task's 0.3-1.0)")
     p.set_defaults(fn=cmd_eval)
     p = sub.add_parser("compare"); p.add_argument("runs", nargs="+"); p.set_defaults(fn=cmd_compare)
+    p = sub.add_parser("terrain", help="an experiment's training terrain in Newton's viewer, robots standing still")
+    p.add_argument("experiment"); p.add_argument("--envs", type=int, default=64); p.add_argument("--physics")
+    p.set_defaults(fn=cmd_terrain)
     p = sub.add_parser("adopt"); p.add_argument("run_dir"); p.add_argument("--experiment", required=True)
     p.add_argument("--physics", default="newton_mjwarp"); p.add_argument("--task"); p.add_argument("--commit", default=None)
     p.add_argument("--note", default=""); p.set_defaults(fn=cmd_adopt)
