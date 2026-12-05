@@ -1,0 +1,16 @@
+# robot_lab's own B2-W rough task, unchanged, trained on PhysX (kit-less OVPhysX). Sky 2026-12-05: too
+# many things changed at once (friction fix, treads per tile, front-reach stance, stairs grid, stepping
+# rewards), so go back to robot_lab's implementation and change only the engine, which lets it yaw.
+# Everything is robot_lab's: rewards, actuators, commands, randomisation, and Isaac Lab's ROUGH_TERRAINS_CFG
+# (10 rows x 20 columns of 8 m tiles: 20% stairs up, 20% stairs down with risers 0.05-0.23 m and 0.30 m
+# treads, 20% boxes, 20% random rough, 10% slopes each way; robots start in rows 0-5). Contact friction:
+# robot_lab's 0.3-1.0 per robot body against ground 1.0 (multiply), which PhysX honours.
+# max_iterations: robot_lab's default for this task (20 000). `rf train ... --iterations 10000` for a
+# 10k run like the other stairs runs.
+description: B2-W rough, robot_lab defaults, PhysX
+task: RobotLab-Isaac-Velocity-Rough-Unitree-B2W-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 20000
+seed: 42
+overrides: {}
