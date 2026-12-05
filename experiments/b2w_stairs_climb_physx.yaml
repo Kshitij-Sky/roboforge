@@ -1,0 +1,20 @@
+# Diagonal stair-climb rewards on the tall-stairs task, PhysX. Sky 2026-12-05: robot_lab's task on
+# tall stairs still backs off when a riser pushes on a wheel. Wanted: no backing off; lift a blocked
+# wheel until the riser is cleared and climb; diagonal support (while front-left is lifted, front-right
+# and rear-left stay down; rear-right may lift if it has a step too; then the other diagonal).
+# Task: tasks/locomotion/stairs.py B2WStairsClimbEnvCfg (RoboForge-Velocity-StairsClimb-B2W-v0) =
+# B2WStairsTallEnvCfg (robot_lab's B2-W rough task, stairs-only grid, risers 0.10-0.40 m by row,
+# 0.30 m treads, robot_lab start rows 0-5) plus tasks/locomotion/stair_climb.py:
+#   stair_climb +5/m, stair_lift +2/m, stair_diagonal -2 per non-diagonal lifted pair per s,
+#   stair_reverse -2 per m/s against the command, stair_air_time -2 per wheel-second off the ground
+#   beyond 0.3 s (Sky: scale it and regain contact at once); posture penalty skips a blocked or lifted leg.
+# Every payout is gated on new ground along the command (the first stepping rewards were farmed by
+# pumping legs: run b2w_stairs_step_physx). What the terms see: scripts/climb_probe.py.
+# max_iterations: robot_lab's default (20 000). `rf train ... --iterations 10000` for a 10k run.
+description: B2-W stairs 0.10-0.40 m, robot_lab task + diagonal climb rewards, PhysX
+task: RoboForge-Velocity-StairsClimb-B2W-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 20000
+seed: 42
+overrides: {}

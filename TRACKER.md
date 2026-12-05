@@ -28,8 +28,8 @@ description pipeline (P1) has started.
 - The PhysX stairs run (10 000) drives but backs off when a riser stops a wheel (Sky). robot_lab's B2-W
   rewards pay nothing for lifting a leg. The stair-stepping run (10 000) came out worse: legs keep
   rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next is
-  robot_lab's task, unchanged, on a stairs-only grid with risers 0.10–0.40 m and 0.30 m treads, on
-  PhysX (`b2w_stairs_tall_physx`; Sky: the terrain is the suspect).
+  robot_lab's task on a stairs-only grid (risers 0.10–0.40 m) still backs off (Sky). Next:
+  diagonal stair-climb rewards that cannot be farmed (`b2w_stairs_climb_physx`).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -47,7 +47,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Running since 13:14** (`20261205-131455`; at 2046 the policy settled but curriculum level is flat at 0.24, i.e. row 0). Check `model_2000` on row-0 up tiles: `uv run rf play b2w_stairs_tall_physx --checkpoint 2000 --terrain stairs_tall_up --difficulty 0 --envs 9`. Stop if level is under 0.5 at ~4 000 or it does not attempt the risers. Was: **Look at the tall-stairs terrain, then start the run** (`b2w_stairs_tall_physx`: robot_lab's task, stairs-only grid, risers 0.10–0.40 m, treads 0.30 m, PhysX, 20 000 iterations): `uv run rf terrain b2w_stairs_tall_physx`, then `uv run rf train b2w_stairs_tall_physx --detach --note "robot_lab, tall stairs, PhysX"` | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Start the diagonal stair-climb run** (`b2w_stairs_climb_physx`: tall stairs + climb, lift, diagonal, reverse and air-time terms, PhysX, 20 000 iterations): `uv run rf train b2w_stairs_climb_physx --detach --note "diagonal climb rewards"`. Fallback if it fails: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -219,6 +219,12 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-05** Tall-stairs run stopped at 2223 and deleted: still backs off (Sky). Diagonal
+  stair-climb rewards built (`stair_climb.py`, experiment `b2w_stairs_climb_physx`, `climb_probe.py`):
+  no backing off, lift a blocked wheel up to one riser, climb, diagonal support, no wheel held up past
+  0.3 s; payouts gated on new ground so pumping a leg pays nothing (the first stepping rewards paid
+  it: lift 26.8 vs 4.0 m/min `[MEAS]`). Ready for Sky to start.
 
 - **2026-12-05** Tall-stairs run on a 0.20 m riser floor stalled in row 0 (curriculum level 0.09 from
   iteration 1000 `[MEAS]`); stopped and deleted (Sky). Floor lowered to 0.10 m, top 0.40 m kept,

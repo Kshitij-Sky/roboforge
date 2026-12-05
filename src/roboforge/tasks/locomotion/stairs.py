@@ -28,6 +28,12 @@ commands, randomisation, start rows 0-5), with only the terrain swapped for terr
 stairs only, half up and half down, risers 0.10-0.40 m by curriculum row, 0.30 m treads everywhere.
 None of the variants above.
 
+Climb (Sky 2026-12-05): Tall plus the diagonal stair-climb rewards (stair_climb.py): no backing off,
+lift a blocked wheel until the riser is cleared, climb, and keep diagonal support (while a wheel
+is lifted, the wheel beside it and the one behind or ahead of it stay down), and do not hold a
+wheel up past 0.3 s. Every payout is
+gated on new ground along the command, so pumping a leg pays nothing.
+
 Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
 benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
 
@@ -53,7 +59,7 @@ from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2
 )
 
 from roboforge import terrains
-from roboforge.tasks.locomotion import stair_stepping
+from roboforge.tasks.locomotion import stair_climb, stair_stepping
 
 START_ROW = 3  # [CFG] robots start in the easier rows (0-3); robot_lab starts rough at 5
 
@@ -112,6 +118,14 @@ class B2WStairsTallEnvCfg(UnitreeB2WRoughEnvCfg):
         terrains.robot_lab_friction(self)  # on PhysX the same contact friction as robot_lab's; fixes Newton
         if type(self) is B2WStairsTallEnvCfg:  # robot_lab's pruning crashes if run twice
             self.disable_zero_weight_rewards()
+
+
+@configclass
+class B2WStairsClimbEnvCfg(B2WStairsTallEnvCfg):
+    def __post_init__(self):
+        super().__post_init__()  # Tall prunes only when it is the final class
+        stair_climb.add_terms(self)
+        self.disable_zero_weight_rewards()
 
 
 @configclass
