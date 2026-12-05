@@ -47,7 +47,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Look at the tall-stairs terrain, then start the run** (`b2w_stairs_tall_physx`: robot_lab's task, stairs-only grid, risers 0.10–0.40 m, treads 0.30 m, PhysX, 20 000 iterations): `uv run rf terrain b2w_stairs_tall_physx`, then `uv run rf train b2w_stairs_tall_physx --detach --note "robot_lab, tall stairs, PhysX"` | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Running since 13:14** (`20261205-131455`; at 2046 the policy settled but curriculum level is flat at 0.24, i.e. row 0). Check `model_2000` on row-0 up tiles: `uv run rf play b2w_stairs_tall_physx --checkpoint 2000 --terrain stairs_tall_up --difficulty 0 --envs 9`. Stop if level is under 0.5 at ~4 000 or it does not attempt the risers. Was: **Look at the tall-stairs terrain, then start the run** (`b2w_stairs_tall_physx`: robot_lab's task, stairs-only grid, risers 0.10–0.40 m, treads 0.30 m, PhysX, 20 000 iterations): `uv run rf terrain b2w_stairs_tall_physx`, then `uv run rf train b2w_stairs_tall_physx --detach --note "robot_lab, tall stairs, PhysX"` | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -222,7 +222,9 @@ Newest first.
 
 - **2026-12-05** Tall-stairs run on a 0.20 m riser floor stalled in row 0 (curriculum level 0.09 from
   iteration 1000 `[MEAS]`); stopped and deleted (Sky). Floor lowered to 0.10 m, top 0.40 m kept,
-  nothing else changed; ready to start again.
+  nothing else changed. Restarted by Sky (13:14). At 2046 the policy has settled (exploration noise
+  σ ≈ 2.9 → 1.1, posture/contact/smoothness penalties 3–10× smaller, tracking 0.70 → 1.11) but the
+  curriculum level is flat at 0.24 since 1250 `[MEAS]`: calmer, not yet climbing.
 
 - **2026-12-05** Stair-stepping run finished; worse than the baseline (Sky: legs keep rising and
   falling, slips far too often). Sky: too many parameters changed at once; back to robot_lab's own
