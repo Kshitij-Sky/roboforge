@@ -18,7 +18,7 @@ class Wheels:
 
     def __init__(self):
         self.c = C.Climb.zeros(1)
-        self.lift = self.climb = 0.0
+        self.lift = self.climb = self.descend = 0.0
         self.out = None
         self.step(fresh=True)
 
@@ -33,6 +33,7 @@ class Wheels:
                                 fresh=torch.tensor([fresh]), dt=0.02)
         self.lift += float(self.out.lift_gain[0, 0])
         self.climb += float(self.out.climb_gain[0, 0])
+        self.descend += float(self.out.descend_gain[0, 0])
         return self
 
     def air(self, z, **kw):
@@ -102,13 +103,59 @@ def test_backing_up_and_coming_back_is_not_new_ground():
     assert float(w.c.anchor_z[0, 0]) == pytest.approx(R + 0.12)
 
 
-def test_descending_pays_nothing_and_rolling_off_an_edge_is_not_lifted():
+def test_descending_pays_descend_only_and_rolling_off_an_edge_is_not_lifted():
     w = Wheels()
     w.air(R - 0.05)  # off the nosing, falling below the tread it stood on
     assert not bool(w.out.lifted[0, 0])
-    w.step(R - 0.15, dq=0.2)
-    w.step(R - 0.30, dq=0.2)
+    assert w.descend == 0.0  # not paid in the air: only where the wheel stands
+    w.step(R - 0.15, dq=0.2)  # landed a riser lower, half a tread on: paid, then the anchor moves down
+    w.step(R - 0.30, dq=0.2)  # the next riser
     assert w.climb == 0.0 and w.lift == 0.0
+    assert w.descend == pytest.approx(0.30)
+
+
+def test_a_riser_descended_pays_once_and_rocking_on_it_pays_nothing():
+    w = Wheels()
+    w.step(R - 0.12)
+    for _ in range(5):  # back up onto the tread it came from and down again, no new ground
+        w.step(R)
+        w.step(R - 0.12)
+    assert w.descend == pytest.approx(0.12)
+    assert w.climb == 0.0  # back up to the anchor tread is not above it
+
+
+def test_the_spawn_drop_is_not_descent_the_anchor_is_the_first_tread_stood_on():
+    w = Wheels.__new__(Wheels)
+    w.c, w.lift, w.climb, w.descend, w.out = C.Climb.zeros(1), 0.0, 0.0, 0.0, None
+    w.air(R + 0.05, fresh=True)  # spawned 5 cm up, wheels in the air
+    w.air(R + 0.02)
+    w.step(R)  # lands
+    assert w.descend == 0.0
+    assert float(w.c.anchor_z[0, 0]) == pytest.approx(R)
+    w.step(R - 0.12)  # then a real riser down pays
+    assert w.descend == pytest.approx(0.12)
+
+
+def test_descent_is_capped_and_needs_a_moving_command_on_the_stairs():
+    assert Wheels().step(R - 0.50).descend == pytest.approx(CAP)
+    assert Wheels().step(R - 0.12, active=False).descend == 0.0
+
+
+def test_intended_heading_is_the_target_under_heading_control_and_the_integrated_rate_otherwise():
+    heading, target = torch.tensor([0.3, 0.3]), torch.tensor([2.0, 2.0])
+    use = torch.tensor([True, False])
+    psi, want = C.intended_heading(torch.zeros(2), heading=heading, target=target, use_target=use,
+                                   yaw_cmd=torch.tensor([1.0, 1.0]), reset=torch.tensor([True, True]), dt=0.02)
+    assert want.tolist() == pytest.approx([2.0, 0.3])  # a resample starts the rate robot at its own heading
+    for _ in range(50):  # 1 s at 1 rad/s, whatever the robot does
+        psi, want = C.intended_heading(psi, heading=torch.tensor([-1.0, -1.0]), target=target, use_target=use,
+                                       yaw_cmd=torch.tensor([1.0, 1.0]), reset=torch.tensor([False, False]),
+                                       dt=0.02)
+    assert want.tolist() == pytest.approx([2.0, 1.3])
+    psi, _ = C.intended_heading(torch.tensor([3.1]), heading=torch.zeros(1), target=torch.zeros(1),
+                                use_target=torch.tensor([False]), yaw_cmd=torch.tensor([10.0]),
+                                reset=torch.tensor([False]), dt=0.02)
+    assert float(psi[0]) == pytest.approx(3.3 - 2 * 3.141592653589793, abs=1e-5)  # wrapped
 
 
 def test_nothing_pays_without_a_moving_command_or_off_the_stairs():
@@ -160,8 +207,8 @@ def test_log_rates_split_by_type_and_ratios_are_per_metre():
     acc = torch.zeros(2, len(C.LOG_COLS))  # types: up, down
     group = torch.tensor([0, 0, 1, 1])
     # one step of 0.02 s: up robots climb 0.10 and 0.05 m, lift 0.08 m; one non-diagonal pair on a down robot
-    vals = torch.tensor([[0.02, 0.10, 0.08, 0.0], [0.02, 0.05, 0.0, 0.0],
-                         [0.02, 0.0, 0.0, 0.02], [0.02, 0.0, 0.0, 0.0]])
+    vals = torch.tensor([[0.02, 0.10, 0.08, 0.0, 0.0], [0.02, 0.05, 0.0, 0.0, 0.0],
+                         [0.02, 0.0, 0.0, 0.02, 0.12], [0.02, 0.0, 0.0, 0.0, 0.0]])  # a down robot descends 0.12
     acc = C.log_accumulate(acc, group, vals, decay=1.0)
     r = C.log_rates(acc, torch.tensor([12.0, 18.0]), torch.tensor([2.0, 2.0]), ("up", "down"))
     assert r["level_up"] == pytest.approx(6.0) and r["level_down"] == pytest.approx(9.0)
@@ -170,10 +217,12 @@ def test_log_rates_split_by_type_and_ratios_are_per_metre():
     assert r["diag_s_per_min_up"] == 0.0 and r["diag_s_per_min_down"] == pytest.approx(0.02 / 0.04 * 60)
     assert r["diag_pairs_per_m"] == pytest.approx(0.02 / 0.15)
     assert r["lift_per_climb"] == pytest.approx(0.08 / 0.15)
+    assert r["descend_m_per_min_up"] == 0.0 and r["descend_m_per_min_down"] == pytest.approx(0.12 / 0.04 * 60)
 
 
 def test_log_ratios_are_capped_before_anything_is_climbed_and_sums_decay():
-    acc = C.log_accumulate(torch.zeros(1, len(C.LOG_COLS)), torch.tensor([0]), torch.tensor([[0.02, 0.0, 0.0, 0.02]]))
+    acc = C.log_accumulate(torch.zeros(1, len(C.LOG_COLS)), torch.tensor([0]),
+                           torch.tensor([[0.02, 0.0, 0.0, 0.02, 0.0]]))
     r = C.log_rates(acc, torch.tensor([0.0]), torch.tensor([1.0]), ("all",))
     assert r["diag_pairs_per_m"] == C.RATIO_CAP and r["lift_per_climb"] == 0.0
     acc = C.log_accumulate(acc, torch.tensor([0]), torch.zeros(1, len(C.LOG_COLS)))

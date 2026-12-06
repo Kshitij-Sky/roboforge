@@ -23,7 +23,8 @@ for _id, _cfg in (("RoboForge-Velocity-Stairs-B2W-v0", "B2WStairsEnvCfg"),
                   ("RoboForge-Velocity-Stairs-B2W-Step-v0", "B2WStairsStepEnvCfg"),
                   ("RoboForge-Velocity-StairsTall-B2W-v0", "B2WStairsTallEnvCfg"),
                   ("RoboForge-Velocity-StairsClimb-B2W-v0", "B2WStairsClimbEnvCfg"),
-                  ("RoboForge-Velocity-Move-B2W-v0", "B2WMoveEnvCfg")):
+                  ("RoboForge-Velocity-Move-B2W-v0", "B2WMoveEnvCfg"),
+                  ("RoboForge-Velocity-AllTerrain-B2W-v0", "B2WAllTerrainEnvCfg")):
     gym.register(
         id=_id,
         entry_point="isaaclab.envs:ManagerBasedRLEnv",

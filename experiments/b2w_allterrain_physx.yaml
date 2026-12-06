@@ -1,0 +1,20 @@
+# All-terrain fine-tune, PhysX (Sky 2026-12-06): one policy for flat, rough, stairs up and stairs down.
+# Starts from the movement policy b2w_move_physx model_17300 (Sky: stepping yaw with the same confidence
+# and balance as 18299, balanced left and right side-steps, and it still manages difficulty 0.3 stairs;
+# 18299 had lost them). Task: tasks/locomotion/stairs.py B2WAllTerrainEnvCfg
+# (RoboForge-Velocity-AllTerrain-B2W-v0): terrain "all_terrain" (a quarter each of flat, rough, stairs up,
+# stairs down; risers 0.10-0.40 m by row, 0.30 m treads); the Move task's rewards on every tile plus the
+# climb rewards on stairs tiles, with progress along the INTENDED heading (turning round to climb back
+# up no longer pays), descending paid like climbing, backing off priced against the intended direction;
+# yaw_step dropped. Commands: 20% turn in place, 15% stand, half the moving robots on a yaw RATE (robot_lab
+# steers every robot to a heading, so a held rate was never trained: model_17300 turned 6 rad/s at 1),
+# yaw up to 3 rad/s (Sky). TensorBoard: Curriculum/climb/* and Curriculum/behaviour/*.
+# max_iterations: added on top of 17300. Checkpoints every 100: stop whenever it degrades.
+description: B2-W all-terrain fine-tune from the movement policy, flat + rough + stairs up/down, PhysX
+task: RoboForge-Velocity-AllTerrain-B2W-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 4000
+seed: 42
+init_from: b2w_move_physx/20261206-091342:17300
+overrides: {}

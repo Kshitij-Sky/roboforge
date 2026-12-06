@@ -1,0 +1,92 @@
+"""All-terrain fine-tune (Sky 2026-12-06): the behaviour log and the task composition."""
+
+import math
+
+import pytest
+import torch
+
+from roboforge.tasks.locomotion import movement as M
+
+
+def _acc(rows: list[dict[str, float]]) -> torch.Tensor:
+    acc = torch.zeros(len(rows), len(M.BEH_COLS))
+    for i, row in enumerate(rows):
+        for k, v in row.items():
+            acc[i, M.BEH_COLS.index(k)] = v
+    return acc
+
+
+def test_behaviour_rates_split_by_tile_type_and_pool_the_rest():
+    acc = _acc([
+        {"hold_s": 2.0, "drift": 0.2, "move_s": 4.0, "away_s": 0.0, "speed_along": 4.0, "speed_cmd": 4.0,
+         "h_move_s": 4.0, "h_move": 2.4, "straight_s": 1.0, "rear_hip": math.radians(4.0),
+         "left_s": 1.0, "left_err": 0.1},
+        {"hold_s": 1.0, "drift": 0.5, "move_s": 2.0, "away_s": 1.0, "speed_along": 2.6, "speed_cmd": 2.0,
+         "h_move_s": 2.0, "h_move": 1.0, "h_hold_s": 1.0, "h_hold": 0.6, "straight_s": 1.0,
+         "rear_hip": math.radians(8.0), "rate_s": 2.0, "yaw_along": 12.0, "yaw_cmd": 2.0, "yaw_err": 10.0,
+         "right_s": 2.0, "right_err": 0.6},
+    ])
+    r = M.behaviour_rates(acc, ("flat", "down"))
+    assert r["hold_drift_m_flat"] == pytest.approx(0.1) and r["hold_drift_m_down"] == pytest.approx(0.5)
+    assert r["away_pct_flat"] == 0.0 and r["away_pct_down"] == pytest.approx(50.0)
+    assert r["speed_ratio_flat"] == pytest.approx(1.0) and r["speed_ratio_down"] == pytest.approx(1.3)
+    assert r["base_height_moving_m"] == pytest.approx(3.4 / 6.0)  # pooled over tile types
+    assert r["base_height_holding_m"] == pytest.approx(0.6)
+    assert r["rear_hip_deg_straight"] == pytest.approx(6.0)
+    assert r["yaw_rate_ratio"] == pytest.approx(6.0)  # model_17300's overshoot reads as 6
+    assert r["yaw_rate_err"] == pytest.approx(5.0)
+    assert r["side_err_left"] == pytest.approx(0.1) and r["side_err_right"] == pytest.approx(0.3)
+
+
+def test_behaviour_rates_are_zero_before_anything_is_seen():
+    r = M.behaviour_rates(torch.zeros(1, len(M.BEH_COLS)), ("all",))
+    assert set(r.values()) == {0.0}
+
+
+def test_all_terrain_task_is_the_move_task_plus_stairs_with_the_climb_fixes():
+    pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge.tasks.locomotion import move_command
+    from roboforge.tasks.locomotion import stair_climb as C
+    from roboforge.tasks.locomotion import stairs as S
+
+    ours, move = S.B2WAllTerrainEnvCfg(), S.B2WMoveEnvCfg()
+    gen = ours.scene.terrain.terrain_generator
+    assert {n: round(s.proportion, 2) for n, s in gen.sub_terrains.items()} == {
+        "flat": 0.25, "rough": 0.25, "stairs_up": 0.25, "stairs_down": 0.25}
+    assert gen.sub_terrains["stairs_up"].step_height_range == pytest.approx((0.10, 0.40))
+    assert ours.climb_intended_heading and not getattr(move, "climb_intended_heading", False)
+    assert ours.move_hold_settle_s == S.ALL_HOLD_SETTLE_S and getattr(move, "move_hold_settle_s", 0.0) == 0.0
+    assert not getattr(S.B2WStairsClimbEnvCfg(), "climb_intended_heading", False)  # the climb run's task is unchanged
+
+    terms = {n: t for n, t in vars(ours.rewards).items() if t is not None}
+    assert {n: terms[n].weight for n in S.ALL_CLIMB_WEIGHTS} == S.ALL_CLIMB_WEIGHTS
+    assert terms["stair_descend"].func is C.stair_descend and terms["stair_descend"].weight == S.ALL_DESCEND_WEIGHT
+    assert "stair_diagonal" not in terms and "stair_air_time" not in terms  # movement.py's apply everywhere
+    assert "yaw_step" not in terms
+    kept = {n: w for n, w in M.WEIGHTS.items() if n != "yaw_step"}
+    assert {n: terms[n].weight for n in kept} == kept
+    assert terms["joint_pos_penalty"].func is M.joint_pos_penalty_move
+    assert terms["joint_pos_penalty"].weight == M.POSE_WEIGHT
+    assert ours.curriculum.climb.func is C.climb_log and ours.curriculum.behaviour.func is M.behaviour_log
+
+    c, mc = ours.commands.base_velocity, move.commands.base_velocity
+    assert isinstance(c, move_command.TurnStandVelocityCommandCfg)
+    assert (c.rel_turn_envs, c.rel_standing_envs) == (S.MOVE_TURN_ENVS, S.MOVE_STANDING_ENVS)
+    assert c.rel_heading_envs == S.ALL_HEADING_ENVS and c.heading_command
+    assert c.ranges.ang_vel_z == S.ALL_YAW_RANGE
+    assert (c.ranges.lin_vel_x, c.ranges.lin_vel_y) == (mc.ranges.lin_vel_x, mc.ranges.lin_vel_y)
+    assert mc.ranges.ang_vel_z == (-1.0, 1.0)  # the Move task keeps robot_lab's
+
+    for group in ("policy", "critic"):  # the movement checkpoint loads whole
+        a, b = getattr(ours.observations, group), getattr(move.observations, group)
+        assert [n for n, v in vars(a).items() if v is not None] == [n for n, v in vars(b).items() if v is not None]
+    assert ours.scene.robot.init_state.joint_pos == move.scene.robot.init_state.joint_pos
+    assert vars(ours.actions).keys() == vars(move.actions).keys()
+
+
+def test_all_terrain_experiment_fine_tunes_movement_17300():
+    from roboforge import runs
+
+    exp = runs.load_experiment("b2w_allterrain_physx")
+    assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v0"
+    assert exp.init_from == "b2w_move_physx/20261206-091342:17300"

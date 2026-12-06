@@ -35,15 +35,25 @@ except the wheels, which are meshes.
 
 **Dry run** (scratch package outside the repo, our three motors, `rf check` then `rf build`):
 1. **Blocker:** the URDF's root is a `world` link with a `floating` joint to `base_link`. `rf check`
-   reports "link world has no inertial". Fix: `rf build` strips a floating root (small change).
-   With it stripped by hand, `rf check` passes apart from the known gaps: `[EST]` rotor inertias,
-   no latency, no sensors.
+   reports "link world has no inertial". This is a ROS convention, not physics: Isaac Lab makes the
+   root free-floating itself (`fix_base=False`), so the `world` link and its `floating` joint carry
+   nothing. Fix (known, not a question): `rf build` drops a root link that has no inertial and whose
+   only joint is `floating`, so `base_link` becomes the root. Done by hand in the dry run, `rf check`
+   then passes apart from the known gaps (`[EST]` rotor inertias, no latency, no sensors). Not tried:
+   what Isaac Sim's URDF importer does with the unstripped file (moot once stripped). Still to
+   verify: the spawn and stand gate (`scripts/gate_spawn.py`), which needs the package in `robots/`.
 2. **Pipeline gap:** the wheel collision override takes one `offset` for all four wheels. A2-W's
    tyres sit 49.4 mm out along the axle, +y on the left wheels and −y on the right (STL bounds;
    centres of mass ±51 mm `[URDF]`). One offset cannot express that mirror, and with none (the
    dry run) the cylinders land 49 mm inboard of the tyres. B2-W has the same convention (FL wheel
    centre of mass +51 mm `[URDF]`); it has not shown because B2-W keeps its mesh collision.
    Fix: mirror the offset's y on the right legs, or take each centre from its mesh bounds.
+   **Or keep the mesh (Sky's question, yes):** with no override the converter makes each wheel STL a
+   convex hull, centred where the tyre is, so the offset problem does not arise. A2-W's wheel hull:
+   852 vertices, ~54 facets round the rim, flat-spot depth ~0.16 mm, radius 0.0949 m (from the STL),
+   so it rolls essentially round. B2-W already trains on its mesh hull in every PhysX run. Cost: a
+   hull contact is a little dearer than a primitive (not measured). Recommendation: mesh for A2-W;
+   fix the mirrored offset for our own CAD wheels, whose exported meshes may be coarser.
 3. **Source location:** `source.urdf` is a path inside the package or `robot_lab:`. A2-W is not in
    robot_lab, and pointing at `D:\Robots\vendor` would break the public repo. Copying the URDF
    and meshes into `robots/unitree_a2w/source/` needs an exception to master D-007 ("vendor models
@@ -71,6 +81,38 @@ from the actuator config.
 Both robots have 16 joints and the same observation terms, so B2-W's `model_18299` could seed an
 A2-W run. Before trying it, check that the joint order matches; the dynamics differ (49 vs 82 kg,
 shorter legs) `[EST]`.
+
+## Pipeline plan: any robot through our tasks (proposal, 2026-12-06)
+
+Sky's goal for the repo: import our own robots and models and train them, using whatever we need
+from robot_lab and Isaac Lab. Today a package gets robot_lab's generic task (`generic.py`), but every
+behaviour task (Move, Climb, All-terrain) subclasses robot_lab's `UnitreeB2WRoughEnvCfg` and
+hard-codes B2-W: body names `{FL,..}_foot`, the 20 N·m wheel limit, the 0.3 m hold yaw arm (half
+B2-W's wheelbase), the 0.15 m step cap, stairs sized for 0.35 m legs. The plan separates what is the
+robot's from what is the task's.
+
+| Layer | Owner | What it holds |
+|---|---|---|
+| 1. Description | ours | `robot.yaml` + source: SolidWorks URDF, vendor URDF, or parametric spec. `rf build` normalises it: one free-floating root (strip `world` / `floating`), contract roles, collision policy per role (mesh hull by default; cylinder with a per-side offset), inertia checks |
+| 2. Robot profile | ours, new | Derived at build, written to `build/profile.json`: names per role (base, wheels, joints), geometry (hip positions, thigh and calf lengths, wheel radius and width, wheelbase, track), mass, actuator limits per role, a standing pose by IK to a target height. Everything below reads it; nothing hard-codes a robot |
+| 3. Base task | ours, composed from upstream parts | `WheeledQuadEnvCfg` built from the profile: scene, observations, action scales, commands, terminations, randomisation (mass ranges scaled to the robot), terrain (riser range scaled to leg length). It imports robot_lab's and Isaac Lab's MDP functions (rewards, observations, command classes, terrain generators, curricula) and copies none of them; only the composition is ours, so upstream fixes still arrive |
+| 4. Behaviour modules | ours | movement, climb, all-terrain as add-ons that take the profile: names from it, thresholds scaled by it (hold yaw arm = half the wheelbase, step cap by leg length, wheel effort by the wheel actuator's limit) |
+| 5. Experiments | ours, exists | robot x task x weights x engine in `experiments/*.yaml`; `init_from` (exists); cross-robot initialisation only when the profiles' joint order and observation sizes match |
+
+Upstream we keep: Isaac Lab (simulation, managers, URDF converter, RSL-RL wrapper, terrain
+generator) and robot_lab (MDP functions, PPO configs, command classes, and its B2-W task as the
+reference the gates compare against). We stop subclassing robot-specific environment configs.
+
+| Step | What | Gate |
+|---|---|---|
+| S1 | `rf build`: strip a floating root; mirrored collision offsets; write `profile.json` | A2-W `rf check` ready; B2-W's profile matches its known URDF numbers |
+| S2 | A2-W package (needs Sky's D-007 decision on copying vendor files) | spawns and stands on PhysX (`gate_spawn.py stand`) |
+| S3 | `WheeledQuadEnvCfg` from the profile | B2-W through it identical to robot_lab's task (`gate_spawn.py props` + `compare`: 0 differences, as P1.3); A2-W and v1 spawn and stand |
+| S4 | Port Move / Climb / All-terrain onto the profile | B2-W versions identical to today's configs (same compare); A2-W and v1 versions build |
+| S5 | First non-B2-W training: A2-W all-terrain, from scratch or from a B2-W checkpoint if the profiles match | Sky's go |
+| S6 | SolidWorks import (P1.6): our own robot through the same path | first export (N4) |
+
+Not started; this is the plan Sky asked for. S1-S4 train nothing.
 
 ## Robot contract
 

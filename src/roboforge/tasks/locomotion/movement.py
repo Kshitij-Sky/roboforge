@@ -34,6 +34,22 @@ Terms:
 
 Every threshold and weight is [CFG], set by reasoning; the step and scrub terms are pure functions
 tested in tests/test_movement.py.
+
+TensorBoard (curriculum term ``behaviour``, All-terrain task, Sky 2026-12-06: "make sure we're
+tracking all the behaviours we need"), under Curriculum/behaviour/, decayed like the climb log:
+  hold_drift_m_<type>      mean drift from the hold anchor while holding, by assigned tile type
+  away_pct_<type>          % of commanded-motion time facing more than 90 deg from the intended heading
+                           (stair_climb.intended_heading): model_15300 turned round on down tiles. Flat is the
+                           baseline (~25% for model_17300 [MEAS, pre-flight]: turning to each new heading
+                           target takes time); turning round on stairs shows as stairs tiles above flat
+  speed_ratio_<type>       speed along the command / commanded speed: above 1 overshoots
+                           (model_17300 drove 1.39 m/s at 1.0 on flat [MEAS, gait_probe])
+  base_height_moving_m, base_height_holding_m   base above the ground under it (height_scanner_base)
+  rear_hip_deg_straight    mean |rear hip offset| while not turning (Sky: rear legs left splayed after a turn)
+  yaw_rate_ratio, yaw_rate_err   robots given a yaw RATE (not heading control): achieved / commanded,
+                           and mean |error| [rad/s] (model_17300 turned 5.9-6.0 rad/s at 1.0 [MEAS, gait_probe])
+  side_err_left, side_err_right  mean |vy error| [m/s] under left / right sideways commands (Sky: the
+                           right side-step was weaker at 18299)
 """
 
 from __future__ import annotations
@@ -44,6 +60,11 @@ import torch
 
 from roboforge.tasks.locomotion import stair_climb as C
 from roboforge.tasks.locomotion.stair_stepping import WHEELS, _t
+
+BEH_COLS = ("robot_s", "hold_s", "drift", "move_s", "away_s", "speed_along", "speed_cmd", "h_move_s", "h_move",
+            "h_hold_s", "h_hold", "straight_s", "rear_hip", "rate_s", "yaw_along", "yaw_cmd", "yaw_err",
+            "left_s", "left_err", "right_s", "right_err")
+SIDE_CMD_MIN = 0.2  # [CFG] |vy| command above this: a sideways command
 
 CMD_MIN = 0.1  # [CFG] |v_xy| and |yaw| under this: no command (robot_lab's joint_pos_penalty threshold)
 YAW_CMD_MIN = 0.2  # [CFG] yaw command above this [rad/s]: a turn, done by stepping
@@ -81,19 +102,23 @@ class Hold:
     anchor_xy: torch.Tensor  # (N, 2) base position where the command went to zero
     anchor_yaw: torch.Tensor  # (N,)
     was_holding: torch.Tensor  # (N,) bool
+    t_hold: torch.Tensor  # (N,) seconds since holding started
 
     @classmethod
     def zeros(cls, n: int, device="cpu") -> Hold:
         return cls(torch.zeros(n, 2, device=device), torch.zeros(n, device=device),
-                   torch.zeros(n, dtype=torch.bool, device=device))
+                   torch.zeros(n, dtype=torch.bool, device=device), torch.zeros(n, device=device))
 
 
 def hold_step(h: Hold, *, xy: torch.Tensor, yaw: torch.Tensor, holding: torch.Tensor,
-              fresh: torch.Tensor) -> torch.Tensor:
-    """(N,) drift from the anchor while holding (0 otherwise); the anchor is set when holding starts."""
+              fresh: torch.Tensor, settle_s: float = 0.0, dt: float = 0.02) -> torch.Tensor:
+    """(N,) drift from the anchor while holding (0 otherwise). The anchor is set when holding starts and
+    follows the robot for ``settle_s`` (braking to a stop is not drift; creeping or rolling after is)."""
     start = holding & (~h.was_holding | fresh)
-    h.anchor_xy = torch.where(start[:, None], xy, h.anchor_xy)
-    h.anchor_yaw = torch.where(start, yaw, h.anchor_yaw)
+    h.t_hold = torch.where(start, torch.zeros_like(h.t_hold), h.t_hold + dt)
+    follow = start | (holding & (h.t_hold < settle_s))
+    h.anchor_xy = torch.where(follow[:, None], xy, h.anchor_xy)
+    h.anchor_yaw = torch.where(follow, yaw, h.anchor_yaw)
     h.was_holding = holding.clone()
     dyaw = torch.atan2(torch.sin(yaw - h.anchor_yaw), torch.cos(yaw - h.anchor_yaw)).abs()
     drift = torch.linalg.norm(xy - h.anchor_xy, dim=-1) + HOLD_YAW_M * dyaw
@@ -144,6 +169,26 @@ def scrub(v_axle: torch.Tensor, contact: torch.Tensor) -> torch.Tensor:
     return (v_axle.abs() * contact.float()).sum(dim=1)
 
 
+def behaviour_rates(acc: torch.Tensor, types: tuple[str, ...]) -> dict[str, float]:
+    """Curriculum/behaviour/* from the decayed sums acc (T, len(BEH_COLS)) (one GPU sync)."""
+    k = {c: i for i, c in enumerate(BEH_COLS)}
+    tot = acc.sum(0)
+
+    def r(num, den, a=acc):
+        return a[..., k[num]] / a[..., k[den]].clamp(min=1e-9)
+
+    vec = torch.cat([r("drift", "hold_s"), 100.0 * r("away_s", "move_s"), r("speed_along", "speed_cmd"),
+                     torch.stack([r("h_move", "h_move_s", tot), r("h_hold", "h_hold_s", tot),
+                                  torch.rad2deg(r("rear_hip", "straight_s", tot)), r("yaw_along", "yaw_cmd", tot),
+                                  r("yaw_err", "rate_s", tot), r("left_err", "left_s", tot),
+                                  r("right_err", "right_s", tot)])])
+    keys = ([f"hold_drift_m_{t}" for t in types] + [f"away_pct_{t}" for t in types]
+            + [f"speed_ratio_{t}" for t in types]
+            + ["base_height_moving_m", "base_height_holding_m", "rear_hip_deg_straight", "yaw_rate_ratio",
+               "yaw_rate_err", "side_err_left", "side_err_right"])
+    return dict(zip(keys, vec.tolist()))
+
+
 # --------------------------------------------------------------------------- env glue
 
 def _quat_rotate_inverse(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
@@ -172,6 +217,7 @@ class MoveState:
         self.hip_j = [j for j, n in enumerate(names) if n.endswith("_hip_joint")]
         n, dev = env.num_envs, env.device
         self.hold = Hold.zeros(n, dev)
+        self.settle_s = float(getattr(env.cfg, "move_hold_settle_s", 0.0))  # All-terrain: HOLD_SETTLE_S
         self.steps = Steps.zeros(n, device=dev)
         self.step = -1
         self.started = False
@@ -181,6 +227,8 @@ class MoveState:
         self.holding = torch.zeros(n, dtype=torch.bool, device=dev)
         self.yawing = torch.zeros(n, dtype=torch.bool, device=dev)
         self.upright = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.rear_hip_j = [names.index(f"{w}_hip_joint") for w in ("RL", "RR")]
+        self.beh_acc = None  # (T, len(BEH_COLS)) decayed sums, made on the first advance (tile types known)
 
     def advance(self, env) -> None:
         robot = env.scene["robot"]
@@ -197,7 +245,7 @@ class MoveState:
         root_q = _t(robot.data.root_quat_w)
         root_p = _t(robot.data.root_pos_w)
         self.drift = hold_step(self.hold, xy=root_p[:, :2], yaw=_t(robot.data.heading_w), holding=self.holding,
-                               fresh=fresh)
+                               fresh=fresh, settle_s=self.settle_s, dt=env.step_dt)
 
         wheel_p = _t(robot.data.body_pos_w)[:, self.body_ids]
         q4 = root_q[:, None].expand(-1, len(WHEELS), -1)
@@ -217,6 +265,49 @@ class MoveState:
         self.scrub = scrub((v_w * axle).sum(-1), contact)
         tau = _t(robot.data.applied_torque)[:, self.wheel_j]
         self.effort = (tau / WHEEL_TAU_MAX).pow(2).sum(dim=1)
+        self._log_behaviour(env, cl, cmd, root_p)
+
+    def _log_behaviour(self, env, cl, cmd, root_p) -> None:
+        """Accumulate the Curriculum/behaviour/* sums (module docstring). Changes no reward."""
+        robot = env.scene["robot"]
+        if self.beh_acc is None:
+            self.beh_acc = torch.zeros(len(cl.types), len(BEH_COLS), device=root_p.device)
+        term = env.command_manager.get_term(self.command_name)
+        dt = env.step_dt
+        up = self.upright & ~cl.fresh
+        v_b = _t(robot.data.root_lin_vel_b)[:, :2]
+        w_z = _t(robot.data.root_ang_vel_b)[:, 2]
+        speed_cmd = torch.linalg.norm(cmd[:, :2], dim=1)
+        moving = up & (speed_cmd >= SIDE_CMD_MIN)
+        holding = up & self.holding
+        if cl.intended:
+            d = _t(robot.data.heading_w) - cl.psi_intended
+            away = torch.atan2(torch.sin(d), torch.cos(d)).abs() > torch.pi / 2
+        else:
+            away = torch.zeros_like(moving)
+        sensor = env.scene.sensors.get("height_scanner_base") if hasattr(env.scene.sensors, "get") else None
+        if sensor is not None:
+            h = root_p[:, 2] - _t(sensor.data.ray_hits_w)[..., 2].nan_to_num(nan=0.0).mean(dim=1)
+            has_h = torch.ones_like(moving)
+        else:
+            h, has_h = torch.zeros_like(root_p[:, 2]), torch.zeros_like(moving)
+        straight = up & ~self.yawing
+        q = _t(robot.data.joint_pos)[:, self.rear_hip_j] - _t(robot.data.default_joint_pos)[:, self.rear_hip_j]
+        rate = up & ~term.is_heading_env & ~term.is_standing_env & self.yawing
+        sign = torch.sign(cmd[:, 2])
+        left, right = up & (cmd[:, 1] > SIDE_CMD_MIN), up & (cmd[:, 1] < -SIDE_CMD_MIN)
+        vy_err = (v_b[:, 1] - cmd[:, 1]).abs()
+        f = lambda m: m.float()  # noqa: E731
+        vals = torch.stack([
+            torch.ones_like(h), f(holding), self.drift * f(holding), f(moving), f(moving & away),
+            (v_b * cl.cmd_dir_b).sum(1) * f(moving), speed_cmd * f(moving), f(moving & has_h), h * f(moving & has_h),
+            f(holding & has_h), h * f(holding & has_h), f(straight), q.abs().mean(1) * f(straight), f(rate),
+            w_z * sign * f(rate), cmd[:, 2].abs() * f(rate), (w_z - cmd[:, 2]).abs() * f(rate),
+            f(left), vy_err * f(left), f(right), vy_err * f(right)], dim=-1) * dt
+        self.beh_acc = C.log_accumulate(self.beh_acc, cl.assigned_type(env), vals)
+
+    def log(self, env) -> dict[str, float]:
+        return {} if self.beh_acc is None else behaviour_rates(self.beh_acc, C.state(env).types)
 
 
 def state(env) -> MoveState:
@@ -290,6 +381,12 @@ def joint_pos_penalty_move(env, command_name: str, asset_cfg, stand_still_scale:
                          running, stand_still_scale * running)
     reward *= torch.clamp(-_t(asset.data.projected_gravity_b)[:, 2], 0, 0.7) / 0.7
     return reward
+
+
+def behaviour_log(env, env_ids) -> dict[str, float]:
+    """Curriculum term that changes nothing: Curriculum/behaviour/<key> (module docstring)."""
+    st = getattr(env, "_roboforge_move", None)
+    return {} if st is None else st.log(env)
 
 
 TERMS = {"move_hold": move_hold, "move_hold_effort": move_hold_effort, "yaw_wheel_spread": yaw_wheel_spread,

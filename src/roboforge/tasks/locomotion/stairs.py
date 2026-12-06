@@ -151,6 +151,60 @@ class B2WMoveEnvCfg(B2WStairsTallEnvCfg):
         self.disable_zero_weight_rewards()
 
 
+# All-terrain (Sky 2026-12-06), from the movement policy's model_17300 [CFG]:
+ALL_HEADING_ENVS = 0.5  # share of moving robots under heading control; the rest get a yaw RATE for 10 s.
+#   robot_lab: 1.0. Under heading control the yaw command is 0.5 x heading error, clipped, so it fades as
+#   the turn closes and a sustained rate is never trained: model_17300 turned 5.9-6.0 rad/s when held at
+#   1.0 and 2.87 at 0.5 while driving [MEAS, gait_probe]. Rate robots learn that the command is the rate.
+ALL_YAW_RANGE = (-3.0, 3.0)  # rad/s, robot_lab +-1. Sky 2026-12-06: fast yaw is wanted and controllable,
+#   so the fast turn becomes a commanded speed instead of an overshoot. Heading control stays within
+#   0.5 x pi = 1.57 rad/s; rate robots draw up to 3.
+ALL_CLIMB_WEIGHTS = {"stair_climb": 5.0, "stair_lift": 2.0, "stair_reverse": -2.0}  # stair_climb.WEIGHTS'
+ALL_DESCEND_WEIGHT = 5.0  # per metre descended, the same as climbing: going down pays like going up
+ALL_HOLD_SETTLE_S = 1.0  # the hold anchor follows the robot this long after the command stops: braking from
+#   1 m/s is not drift. Without it hold drift read 0.65-0.87 m on every tile type, flat included [MEAS, pre-flight]
+ALL_MOVE_WEIGHTS = {"yaw_step": 0.0}  # dropped: paid 0.07-0.70/s for spinning faster, not for stepping, and
+#   counted ~25% of the swing travel (2 cm lift gate); the stepping turn exists without it [MEAS, gait_probe]
+
+
+@configclass
+class B2WAllTerrainEnvCfg(B2WStairsTallEnvCfg):
+    """One policy for flat, rough, stairs up and stairs down (Sky 2026-12-06), fine-tuned from the
+    movement policy (b2w_move_physx model_17300: stepping yaw, holds the pose, climbs ~difficulty 0.3).
+
+    Rewards: the Move task's on every tile (hold still, wheel-yaw penalties, diagonal lifts only, air
+    time, posture x2.5 with lifted legs and turning hips exempt) plus the climb terms on stairs tiles,
+    with three changes from the climb run: progress counts along the INTENDED heading (turning round
+    to climb back up no longer pays), descending pays like climbing (stair_descend), and backing off
+    is priced against the intended direction. stair_climb's own diagonal and air-time terms are
+    dropped: movement.py's apply on every tile already. Commands: the Move task's 20% turn-in-place
+    and 15% standing, half the moving robots on a yaw rate, yaw up to 3 rad/s.
+    TensorBoard: Curriculum/climb/* and Curriculum/behaviour/* (movement.py docstring).
+    """
+
+    climb_intended_heading: bool = True  # read by stair_climb.ClimbState
+    move_hold_settle_s: float = ALL_HOLD_SETTLE_S  # read by movement.MoveState
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab.managers import CurriculumTermCfg as CurrTerm
+        from isaaclab.managers import RewardTermCfg as RewTerm
+
+        self.scene.terrain.terrain_generator = terrains.training_generator("all_terrain")
+        c = move_command.turn_stand(self.commands.base_velocity, rel_turn_envs=MOVE_TURN_ENVS,
+                                    rel_standing_envs=MOVE_STANDING_ENVS)
+        c.rel_heading_envs = ALL_HEADING_ENVS
+        c.ranges.ang_vel_z = ALL_YAW_RANGE
+        self.commands.base_velocity = c
+        # stair_climb's diagonal / air time at weight 0 (pruned below): movement.py's cover every tile.
+        # Not None: robot_lab's pruning reads .weight of every term and crashes on None.
+        stair_climb.add_terms(self, weights={**ALL_CLIMB_WEIGHTS, "stair_diagonal": 0.0, "stair_air_time": 0.0})
+        self.rewards.stair_descend = RewTerm(func=stair_climb.stair_descend, weight=ALL_DESCEND_WEIGHT)
+        movement.add_terms(self, weights=ALL_MOVE_WEIGHTS)  # also swaps in the movement posture penalty
+        self.curriculum.behaviour = CurrTerm(func=movement.behaviour_log)
+        self.disable_zero_weight_rewards()
+
+
 @configclass
 class B2WStairsPerceptiveEnvCfg(B2WStairsEnvCfg):
     def __post_init__(self):

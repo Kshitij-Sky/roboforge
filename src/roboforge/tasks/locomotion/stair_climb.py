@@ -34,6 +34,15 @@ Terms (zero off the stairs tiles; joint_pos_penalty is robot_lab's there):
                   until the riser is cleared, no further
   stair_diagonal  - pairs of lifted wheels that are not a diagonal (FL+FR, RL+RR, FL+RL, FR+RR)
   stair_reverse   - base speed against the commanded direction, m/s
+  stair_descend   + metres a wheel's support height fell below its anchor (new lows only), same cap
+                  (All-terrain task only, Sky 2026-12-06: model_15300 would not descend; nothing paid it)
+
+Commanded direction. By default it is the command in the robot's own frame, so climbing pays
+whichever way the robot faces: model_15300 turned round on down tiles and climbed back up (Sky,
+2026-12-06). With ``climb_intended_heading`` set on the env cfg (All-terrain task) it is the command
+in the INTENDED frame: the heading target for heading-controlled robots, and for robots given a
+yaw rate, the heading at the last command resample integrated with the commanded rate. Facing
+away no longer counts as progress, and stair_reverse costs speed against that direction.
   stair_air_time  - per wheel, seconds off the ground beyond AIR_GRACE_S (Sky: scale the riser and
                   regain contact at once), capped at AIR_CAP_S; grows the longer a wheel stays up
   joint_pos_penalty  robot_lab's posture penalty with a blocked or lifted wheel's leg left out
@@ -51,6 +60,8 @@ from the mean level or from the episode rewards), under Curriculum/climb/:
                            Counts overlaps, not the gait: at 2600 Sky saw it alternate diagonals while
                            this read ~1.07
   lift_per_climb           metres lifted per metre climbed: far above 1 means lift is being farmed
+  descend_m_per_min_<type> metres descended (support height below the anchor, summed over the wheels) per
+                           robot-minute, by assigned tile type
 Rates are decayed sums over every robot and step (LOG_DECAY: about one RSL-RL iteration); ratios
 stop at RATIO_CAP while almost nothing is climbed.
 
@@ -87,7 +98,7 @@ AIR_GRACE_S = 0.30  # [CFG] free air time per wheel: a free fall off a 0.40 m ri
 AIR_CAP_S = 1.0  # [CFG] the excess air time stops growing here
 LOG_DECAY = 0.96  # [CFG] per env step: logged rates average ~25 steps (an RSL-RL iteration is 24)
 RATIO_CAP = 10.0  # [CFG] logged ratios stop here (nothing climbed yet: the denominator is ~0)
-LOG_COLS = ("robot_s", "climb_m", "lift_m", "diag_ps")  # columns of the decayed sums, per tile type
+LOG_COLS = ("robot_s", "climb_m", "lift_m", "diag_ps", "descend_m")  # columns of the decayed sums, per tile type
 
 FORBIDDEN = ((0, 1), (2, 3), (0, 2), (1, 3))  # FL+FR, RL+RR, FL+RL, FR+RR (WHEELS order)
 
@@ -113,12 +124,15 @@ class Climb:
     blocked: torch.Tensor  # (N, W) bool
     timer: torch.Tensor  # (N, W) time in the current latch [s]
     air_t: torch.Tensor  # (N, W) time off the ground, this stretch [s]
+    descend_best: torch.Tensor  # (N, W) deepest paid support height below the anchor [m]
+    anchored: torch.Tensor  # (N, W) bool: stood since the reset (the anchor is a tread, not the spawn height)
 
     @classmethod
     def zeros(cls, n: int, wheels: int = len(WHEELS), device="cpu") -> Climb:
         z = torch.zeros(n, wheels, device=device)
+        b = torch.zeros(n, wheels, dtype=torch.bool, device=device)
         return cls(torch.zeros(n, device=device), z.clone(), z.clone(), z.clone(), z.clone(), z.clone(),
-                   torch.zeros(n, wheels, dtype=torch.bool, device=device), z.clone(), z.clone())
+                   b.clone(), z.clone(), z.clone(), z.clone(), b.clone())
 
 
 @dataclass
@@ -128,6 +142,7 @@ class ClimbOut:
     lifted: torch.Tensor  # (N, W) bool
     exempt: torch.Tensor  # (N, W) bool: leg left out of the posture penalty
     air_excess: torch.Tensor  # (N, W) seconds off the ground beyond AIR_GRACE_S, capped [s]
+    descend_gain: torch.Tensor  # (N, W) metres of new paid descent this step
 
 
 def climb_step(c: Climb, *, f_back, f_z, f_norm, wheel_z, dq, cap, active, fresh, dt) -> ClimbOut:
@@ -148,6 +163,7 @@ def climb_step(c: Climb, *, f_back, f_z, f_norm, wheel_z, dq, cap, active, fresh
     c.anchor_z = torch.where(fw, wheel_z, c.anchor_z)
     c.lift_best = torch.where(fw, zero, c.lift_best)
     c.climb_best = torch.where(fw, zero, c.climb_best)
+    c.descend_best = torch.where(fw, zero, c.descend_best)
     c.blocked = c.blocked & ~fw
     c.timer = torch.where(fw, zero, c.timer)
 
@@ -155,6 +171,11 @@ def climb_step(c: Climb, *, f_back, f_z, f_norm, wheel_z, dq, cap, active, fresh
     capw = cap[:, None]
     supported = (f_z > SUPPORT_N) & (f_back < RELEASE_N)
     c.support_z = torch.where(supported, wheel_z, c.support_z)
+    # Robots spawn a little above the ground: the anchor set at the reset is the spawn height until the
+    # wheel first stands, so the landing would pay as descent (all-terrain pre-flight, 2026-12-06).
+    first = supported & (~c.anchored | fw)
+    c.anchor_z = torch.where(first, wheel_z, c.anchor_z)
+    c.anchored = (c.anchored & ~fw) | supported
     air = (f_norm < CONTACT_N) & ~fw
     lifted = air & (wheel_z - c.support_z > LIFTED_M)
     c.air_t = torch.where(air, c.air_t + dt, zero)
@@ -172,6 +193,9 @@ def climb_step(c: Climb, *, f_back, f_z, f_norm, wheel_z, dq, cap, active, fresh
     pay_climb = supported & act
     climb_gain = torch.where(pay_climb, (up - c.climb_best).clamp(min=0.0), zero)
     c.climb_best = torch.where(pay_climb, torch.maximum(c.climb_best, up), c.climb_best)
+    down = (c.anchor_z - c.support_z).clamp(min=0.0).minimum(capw)
+    descend_gain = torch.where(pay_climb, (down - c.descend_best).clamp(min=0.0), zero)
+    c.descend_best = torch.where(pay_climb, torch.maximum(c.descend_best, down), c.descend_best)
 
     c.blocked = c.blocked & ~(supported | (c.timer > MAX_LATCH_S) | ~act)
     exempt = c.blocked | lifted
@@ -181,7 +205,22 @@ def climb_step(c: Climb, *, f_back, f_z, f_norm, wheel_z, dq, cap, active, fresh
     c.anchor_z = torch.where(move, c.support_z, c.anchor_z)
     c.lift_best = torch.where(move, zero, c.lift_best)
     c.climb_best = torch.where(move, zero, c.climb_best)
-    return ClimbOut(lift_gain, climb_gain, lifted, exempt, (c.air_t - AIR_GRACE_S).clamp(0.0, AIR_CAP_S))
+    c.descend_best = torch.where(move, zero, c.descend_best)
+    return ClimbOut(lift_gain, climb_gain, lifted, exempt, (c.air_t - AIR_GRACE_S).clamp(0.0, AIR_CAP_S),
+                    descend_gain)
+
+
+def intended_heading(psi_ref: torch.Tensor, *, heading: torch.Tensor, target: torch.Tensor,
+                     use_target: torch.Tensor, yaw_cmd: torch.Tensor, reset: torch.Tensor,
+                     dt: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """(new psi_ref, intended heading), both (N,) [rad].
+
+    psi_ref is the yaw-rate robots' reference: the actual heading at a reset or command resample,
+    then advanced by the commanded rate. Heading-controlled robots (use_target) intend the target.
+    """
+    psi = torch.where(reset, heading, psi_ref + yaw_cmd * dt)
+    psi = torch.atan2(torch.sin(psi), torch.cos(psi))
+    return psi, torch.where(use_target, target, psi)
 
 
 def diagonal_violations(lifted: torch.Tensor) -> torch.Tensor:
@@ -203,9 +242,11 @@ def log_rates(acc: torch.Tensor, level_sum: torch.Tensor, level_n: torch.Tensor,
     vec = torch.cat([level_sum / level_n.clamp(min=1),
                      acc[:, 1] / acc[:, 0].clamp(min=1e-9) * 60.0,
                      acc[:, 3] / acc[:, 0].clamp(min=1e-9) * 60.0,
-                     (tot[3] / climb).clamp(max=RATIO_CAP)[None], (tot[2] / climb).clamp(max=RATIO_CAP)[None]])
+                     (tot[3] / climb).clamp(max=RATIO_CAP)[None], (tot[2] / climb).clamp(max=RATIO_CAP)[None],
+                     acc[:, 4] / acc[:, 0].clamp(min=1e-9) * 60.0])
     keys = ([f"level_{t}" for t in types] + [f"climb_m_per_min_{t}" for t in types]
-            + [f"diag_s_per_min_{t}" for t in types] + ["diag_pairs_per_m", "lift_per_climb"])
+            + [f"diag_s_per_min_{t}" for t in types] + ["diag_pairs_per_m", "lift_per_climb"]
+            + [f"descend_m_per_min_{t}" for t in types])
     return dict(zip(keys, vec.tolist()))
 
 
@@ -257,13 +298,18 @@ class ClimbState:
             self.corner = origins[0, 0, :2] - torch.tensor(self.size, device=env.device) / 2  # origins: tile centres
         self.prev_xy = _t(robot.data.root_pos_w)[:, :2].clone()
         zw = torch.zeros(n, len(WHEELS), device=env.device)
-        self.out = ClimbOut(zw.clone(), zw.clone(), zw.bool(), zw.bool(), zw.clone())
+        self.out = ClimbOut(zw.clone(), zw.clone(), zw.bool(), zw.bool(), zw.clone(), zw.clone())
         self.on_stairs = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.upright = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.moving = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.fresh = torch.ones(n, dtype=torch.bool, device=env.device)
         self.cmd_dir_b = torch.zeros(n, 2, device=env.device)
+        self.dir_w = torch.zeros(n, 2, device=env.device)  # commanded direction, world xy
         self.log_acc = torch.zeros(len(self.types), len(LOG_COLS), device=env.device)
+        self.intended = bool(getattr(env.cfg, "climb_intended_heading", False))  # see the module docstring
+        self.psi_ref = torch.zeros(n, device=env.device)
+        self.psi_intended = torch.zeros(n, device=env.device)
+        self.cmd_count = None
 
     def assigned_type(self, env) -> torch.Tensor:
         """(N,) index into self.types of each robot's curriculum tile (where it spawns), 0 without a grid."""
@@ -298,15 +344,25 @@ class ClimbState:
         speed = torch.linalg.norm(cmd, dim=1)
         self.cmd_dir_b = cmd / speed.clamp(min=1e-6)[:, None]
         yaw = _t(robot.data.heading_w)
-        c, s = torch.cos(yaw), torch.sin(yaw)
-        dx, dy = self.cmd_dir_b[:, 0], self.cmd_dir_b[:, 1]
-        dir_w = torch.stack([c * dx - s * dy, s * dx + c * dy], dim=-1)  # commanded direction, world xy
-
-        xy = _t(robot.data.root_pos_w)[:, :2]
         self.fresh = env.episode_length_buf <= 1  # first step after a reset: positions jumped
         if not self.started:  # RSL-RL starts with random episode lengths: no robot reads as just reset, and
             self.fresh = torch.ones_like(self.fresh)  # one on a pyramid top was paid its height above 0
             self.started = True
+        if self.intended:
+            term = env.command_manager.get_term(self.command_name)
+            count = term.command_counter.clone()
+            first = self.cmd_count is None
+            reset = torch.ones_like(self.fresh) if first else self.fresh | (count != self.cmd_count)
+            self.cmd_count = count
+            self.psi_ref, self.psi_intended = intended_heading(
+                self.psi_ref, heading=yaw, target=term.heading_target, use_target=term.is_heading_env,
+                yaw_cmd=env.command_manager.get_command(self.command_name)[:, 2], reset=reset, dt=self.dt)
+            yaw = self.psi_intended
+        c, s = torch.cos(yaw), torch.sin(yaw)
+        dx, dy = self.cmd_dir_b[:, 0], self.cmd_dir_b[:, 1]
+        dir_w = self.dir_w = torch.stack([c * dx - s * dy, s * dx + c * dy], dim=-1)
+
+        xy = _t(robot.data.root_pos_w)[:, :2]
         dq = torch.where(self.fresh, torch.zeros_like(speed), ((xy - self.prev_xy) * dir_w).sum(-1))
         self.prev_xy = xy.clone()
         self.on_stairs, cap = self._tiles(xy)
@@ -321,7 +377,7 @@ class ClimbState:
 
         diag = diagonal_violations(self.out.lifted) * (self.on_stairs & self.upright & ~self.fresh).float()
         vals = torch.stack([torch.full_like(speed, self.dt), self.out.climb_gain.sum(1), self.out.lift_gain.sum(1),
-                            diag * self.dt], dim=-1)
+                            diag * self.dt, self.out.descend_gain.sum(1)], dim=-1)
         self.log_acc = log_accumulate(self.log_acc, self.assigned_type(env), vals)
 
 
@@ -357,8 +413,16 @@ def stair_air_time(env) -> torch.Tensor:
     return st.out.air_excess.sum(dim=1) * (st.on_stairs & st.upright & ~st.fresh).float()
 
 
+def stair_descend(env) -> torch.Tensor:
+    st = state(env)
+    return st.out.descend_gain.sum(dim=1) / st.dt
+
+
 def stair_reverse(env) -> torch.Tensor:
     st = state(env)
+    if st.intended:  # against the intended direction, world frame: driving off facing away costs too
+        v = _t(env.scene["robot"].data.root_lin_vel_w)[:, :2]
+        return (-(v * st.dir_w).sum(dim=1)).clamp(min=0.0) * st.moving.float()
     v = _t(env.scene["robot"].data.root_lin_vel_b)[:, :2]
     return (-(v * st.cmd_dir_b).sum(dim=1)).clamp(min=0.0) * st.moving.float()
 

@@ -100,11 +100,16 @@ TRAINING_MIXES = {
     # Sky 2026-12-06: fine-tune the stair climber on flat + rough ground to hold the pose and learn the
     # stepping yaw. Rough is the 0.02-0.10 m random-uniform field, the same on every row.
     "move": {"flat": 0.5, "rough": 0.5},
+    # Sky 2026-12-06: one policy for everything, fine-tuned from the movement policy: a quarter each of flat,
+    # rough, stairs up and stairs down (the stairs share columns as a checkerboard), tall risers as in
+    # stairs_tall, where model_15300 learned to climb.
+    "all_terrain": {"flat": 0.25, "rough": 0.25, "stairs_up": 0.25, "stairs_down": 0.25},
 }
 TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
     "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
     "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
     "move": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
+    "all_terrain": (TALL_RISER_M, STANDARD_TREAD_M),
 }
 
 

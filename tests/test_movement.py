@@ -45,6 +45,25 @@ def test_a_new_stop_sets_a_new_anchor():
     assert d == pytest.approx(0.2)
 
 
+def test_hold_settle_lets_the_robot_brake_then_counts_creep():
+    h = M.Hold.zeros(1)
+
+    def go(x, holding=True):
+        return float(M.hold_step(h, xy=torch.tensor([[x, 0.0]]), yaw=torch.zeros(1), holding=torch.tensor([holding]),
+                                 fresh=torch.tensor([False]), settle_s=1.0, dt=0.02)[0])
+
+    go(0.0, holding=False)
+    for i in range(50):  # the command stops at x = 0; it brakes over 0.3 m within the first second
+        assert go(0.3 * min(1.0, (i + 1) / 25)) == 0.0
+    assert go(0.3) == 0.0  # anchored where it stopped
+    assert go(0.5) == pytest.approx(0.2)  # creeping on counts
+    h2 = M.Hold.zeros(1)  # settle 0 (the Move task): anchored at the stop, as before
+    M.hold_step(h2, xy=torch.zeros(1, 2), yaw=torch.zeros(1), holding=torch.tensor([True]), fresh=torch.tensor([True]))
+    d = M.hold_step(h2, xy=torch.tensor([[0.3, 0.0]]), yaw=torch.zeros(1), holding=torch.tensor([True]),
+                    fresh=torch.tensor([False]))
+    assert float(d[0]) == pytest.approx(0.3)
+
+
 class Wheel:
     """One robot; wheel 1 (FR) steps, the others stand at fixed base-frame positions."""
 
