@@ -1,0 +1,14 @@
+# All-terrain v1, PhysX (Sky 2026-12-06): the all-terrain fine-tune with the Move run's yaw restored. v0's held
+# yaw rates (half the moving robots) and +-3 rad/s made the 19.9k model forget the stepping yaw (Sky, playback).
+# Task: tasks/locomotion/stairs.py B2WAllTerrainV1EnvCfg (RoboForge-Velocity-AllTerrain-B2W-v1): every robot
+# on heading control, yaw +-1 rad/s, yaw_step +2/m as in the Move run; terrain, climb and descent pay along the
+# intended heading, hold settle and the behaviour log are v0's. Starts again from model_17300 (the yaw Sky
+# wants). max_iterations: added on top. Checkpoints every 100: stop whenever it degrades.
+description: B2-W all-terrain v1 (Move run's yaw), flat + rough + stairs up/down, PhysX
+task: RoboForge-Velocity-AllTerrain-B2W-v1
+physics: ovphysx
+num_envs: 4096
+max_iterations: 4000
+seed: 42
+init_from: b2w_move_physx/20261206-091342:17300
+overrides: {}

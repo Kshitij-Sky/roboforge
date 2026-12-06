@@ -166,6 +166,12 @@ ALL_HOLD_SETTLE_S = 1.0  # the hold anchor follows the robot this long after the
 ALL_MOVE_WEIGHTS = {"yaw_step": 0.0}  # dropped: paid 0.07-0.70/s for spinning faster, not for stepping, and
 #   counted ~25% of the swing travel (2 cm lift gate); the stepping turn exists without it [MEAS, gait_probe]
 
+# All-terrain v1 (Sky 2026-12-06): the Move run's yaw restored. v0's held yaw rates and +-3 rad/s cost the
+# stepping yaw: the 19.9k model has forgotten how to yaw (Sky, playback); rate robots fell from 2.16x the
+# command to 0.33-0.38x [MEAS, TensorBoard]. model_17300's fast snap turn is fine (Sky).
+V1_HEADING_ENVS = 1.0  # every moving robot steers to a heading target (robot_lab, the Move run)
+V1_YAW_RANGE = (-1.0, 1.0)  # rad/s, the Move run's (robot_lab's)
+
 
 @configclass
 class B2WAllTerrainEnvCfg(B2WStairsTallEnvCfg):
@@ -203,6 +209,21 @@ class B2WAllTerrainEnvCfg(B2WStairsTallEnvCfg):
         movement.add_terms(self, weights=ALL_MOVE_WEIGHTS)  # also swaps in the movement posture penalty
         self.curriculum.behaviour = CurrTerm(func=movement.behaviour_log)
         self.disable_zero_weight_rewards()
+
+
+@configclass
+class B2WAllTerrainV1EnvCfg(B2WAllTerrainEnvCfg):
+    """All-terrain with the Move run's yaw: heading control for every robot, yaw +-1 rad/s, yaw_step at its
+    Move weight. Everything else is v0's (terrain, climb and descent pay, hold settle, behaviour log)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab.managers import RewardTermCfg as RewTerm
+
+        c = self.commands.base_velocity
+        c.rel_heading_envs = V1_HEADING_ENVS
+        c.ranges.ang_vel_z = V1_YAW_RANGE
+        self.rewards.yaw_step = RewTerm(func=movement.yaw_step, weight=movement.WEIGHTS["yaw_step"])
 
 
 @configclass

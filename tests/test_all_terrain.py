@@ -90,3 +90,33 @@ def test_all_terrain_experiment_fine_tunes_movement_17300():
     exp = runs.load_experiment("b2w_allterrain_physx")
     assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v0"
     assert exp.init_from == "b2w_move_physx/20261206-091342:17300"
+
+
+def test_all_terrain_v1_is_v0_with_the_move_runs_yaw():
+    pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge.tasks.locomotion import stairs as S
+
+    v1, v0, move = S.B2WAllTerrainV1EnvCfg(), S.B2WAllTerrainEnvCfg(), S.B2WMoveEnvCfg()
+    c1, cm = v1.commands.base_velocity, move.commands.base_velocity
+    assert (c1.rel_heading_envs, c1.heading_command, c1.heading_control_stiffness) == (
+        cm.rel_heading_envs, cm.heading_command, cm.heading_control_stiffness) == (1.0, True, 0.5)
+    assert c1.ranges.ang_vel_z == cm.ranges.ang_vel_z == (-1.0, 1.0)
+    assert (c1.rel_turn_envs, c1.rel_standing_envs) == (cm.rel_turn_envs, cm.rel_standing_envs)
+    assert (c1.ranges.lin_vel_x, c1.ranges.lin_vel_y) == (cm.ranges.lin_vel_x, cm.ranges.lin_vel_y)
+
+    def terms(cfg):
+        return {n: (t.func, t.weight, t.params) for n, t in vars(cfg.rewards).items() if t is not None}
+    r1, r0, rm = terms(v1), terms(v0), terms(move)
+    for name in ("track_ang_vel_z_exp", "yaw_step", "yaw_wheel_spread", "yaw_scrub"):  # the Move run's yaw
+        assert r1[name] == rm[name]
+    assert {n: t for n, t in r1.items() if n != "yaw_step"} == r0  # everything else is v0's
+    assert v1.scene.terrain.terrain_generator == v0.scene.terrain.terrain_generator
+    assert v1.climb_intended_heading and v1.move_hold_settle_s == v0.move_hold_settle_s
+
+
+def test_all_terrain_v1_experiment_starts_again_from_17300():
+    from roboforge import runs
+
+    exp = runs.load_experiment("b2w_allterrain_v1_physx")
+    assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v1"
+    assert exp.init_from == "b2w_move_physx/20261206-091342:17300"
