@@ -234,6 +234,7 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 - **2026-12-06** Sideways wheel drag priced at all times and sideways stepping paid (All-terrain v1); 17300 drags 0.97/s worth `[MEAS]`.
+- **2026-12-06** Mistaken v0 relaunch (`20261206-191338`) moved to the Recycle Bin (Sky).
 - **2026-12-06** Scratch all-terrain run started (`20261206-192723`); the mistaken v0 relaunch stopped at ~17,400.
 - **2026-12-06** Climb and descent pay capped at the commanded speed; scratch all-terrain experiment built; v0 run folder to the Recycle Bin.
 - **2026-12-06** All-terrain v0 stopped at 20,100 (forgot the yaw); v1 built with the Move run's yaw.
