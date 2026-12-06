@@ -32,7 +32,11 @@ description pipeline (P1) has started.
   stair-climb rewards (`b2w_stairs_climb_physx`) took the curriculum level from 0.27 to ~6.5 by
   iteration 2000 `[MEAS]` and climb with the diagonal alternation (Sky). Stopped at 15309: very low
   pose; climbing loads the rear thigh at 54–60% of peak RMS and uses 3.1–3.5 kW of leg power
-  `[MEAS, torque_probe]`. Next: Sky's fine-tune with a pose-holding penalty.
+  `[MEAS, torque_probe]`. In playback it climbs risers 0.3–0.7 of the range but will not descend
+  (turns round to climb), rolls down a slope with no command, crouches on any command and yaws on a
+  tilted, splayed wheel (Sky). Next (Sky 2026-12-06): fine-tune `model_15300` on half flat, half
+  rough to hold the pose, hold still and yaw by diagonal stepping (`b2w_move_physx`, built, waiting
+  for Sky's go); then a stairs fine-tune for descent and holding on a slope.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -50,7 +54,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Decide the climb fine-tune** (run `20261205-155458` stopped at 15309, `model_15300`): the low pose costs torque (rear knee +45% at 1 m/s; rear thigh RMS 54–60% of peak climbing, 44–45% at `model_6000`; 3.1–3.5 kW leg power on up tiles; rear wheels 78% of peak RMS standing still) `[MEAS, torque_probe]`. Sky's plan: resume with a pose-holding penalty | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Start the movement fine-tune** when ready: `uv run rf train b2w_move_physx --detach --note "movement fine-tune from model_15300"` (3000 iterations from `model_15300` of `20261205-155458`, half flat, half rough, PhysX). It adds hold-still, stepping-yaw and wheel-yaw penalties and posture ×2.5; the climb run's low pose costs torque (rear thigh RMS 54–60% of peak climbing) `[MEAS, torque_probe]`. Then check in `rf play`: holds the pose on the move, stands still with no command, turns by diagonal steps | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -222,6 +226,11 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-06** Movement fine-tune built (Sky): task `RoboForge-Velocity-Move-B2W-v0`, experiment
+  `b2w_move_physx`, from the stair climber's `model_15300` on half flat, half rough. Hold still,
+  posture ×2.5, every turn by diagonal stepping (wheel-spin spread and sideways scrub penalised).
+  `rf train` gains `init_from` / `--init-from` for fine-tunes across tasks. Not started.
 
 - **2026-12-06** Climb run stopped at 15309 (Sky). `torque_probe.py`: the low pose raises the rear
   knee torque 45% at 1 m/s and the rear thigh to 54–60% of peak RMS while climbing (the assumed

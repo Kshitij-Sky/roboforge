@@ -1,0 +1,20 @@
+# Movement fine-tune, flat + rough ground, PhysX (Sky 2026-12-06). Starts from the stair climber
+# b2w_stairs_climb_physx model_15300: it climbs every riser Sky tried (difficulty 0.3-0.7) with the
+# diagonal alternation, but crouches on any movement command, yaws by splaying one leg and spinning
+# a tilted wheel, refuses to descend and rolls down a slope when it has no command (Sky, playback).
+# Task: tasks/locomotion/stairs.py B2WMoveEnvCfg (RoboForge-Velocity-Move-B2W-v0) = the Tall task's
+# robot, observations and PPO, so the checkpoint loads whole; terrain "move" (half flat, half
+# 0.02-0.10 m rough); 20% of robots turn in place and 15% stand at each resample; rewards
+# tasks/locomotion/movement.py: hold still without a command (drift, wheel effort), turn by
+# diagonal stepping (wheel-spin spread, sideways wheel drag, foot steps round the base), lifted
+# legs only ever a diagonal, posture penalty x2.5 with lifted legs and (while turning) hips exempt.
+# No stairs: climbing may fade; model_15300 stays saved and the stairs fine-tune comes next.
+# max_iterations: added on top of 15300. `rf train ... --iterations N` for a shorter look.
+description: B2-W movement fine-tune from the stair climber, flat + rough, hold / pose / stepping yaw, PhysX
+task: RoboForge-Velocity-Move-B2W-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 3000
+seed: 42
+init_from: b2w_stairs_climb_physx/20261205-155458:15300
+overrides: {}

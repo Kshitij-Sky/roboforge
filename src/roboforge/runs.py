@@ -57,6 +57,7 @@ class Experiment:
     seed: int = 42
     description: str = ""
     overrides: dict = field(default_factory=dict)
+    init_from: str = ""  # "<run>[:<checkpoint>]": start from that checkpoint (a fine-tune), not from scratch
     raw_text: str = ""
 
     def override_args(self) -> list[str]:
@@ -83,7 +84,8 @@ def load_experiment(name: str) -> Experiment:
         raise FileNotFoundError(f"no experiment '{name}' (have: {', '.join(list_experiments())})")
     text = path.read_text(encoding="utf-8")
     d = yaml.safe_load(text) or {}
-    unknown = set(d) - {"task", "physics", "num_envs", "max_iterations", "seed", "description", "overrides"}
+    unknown = set(d) - {"task", "physics", "num_envs", "max_iterations", "seed", "description", "overrides",
+                        "init_from"}
     if unknown:
         raise ValueError(f"{path.name}: unknown keys {sorted(unknown)}")
     return Experiment(name=name, raw_text=text, overrides=dict(d.pop("overrides", None) or {}), **d)

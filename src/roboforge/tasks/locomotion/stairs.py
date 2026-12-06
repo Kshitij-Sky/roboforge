@@ -59,7 +59,7 @@ from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2
 )
 
 from roboforge import terrains
-from roboforge.tasks.locomotion import stair_climb, stair_stepping
+from roboforge.tasks.locomotion import move_command, movement, stair_climb, stair_stepping
 
 START_ROW = 3  # [CFG] robots start in the easier rows (0-3); robot_lab starts rough at 5
 
@@ -125,6 +125,29 @@ class B2WStairsClimbEnvCfg(B2WStairsTallEnvCfg):
     def __post_init__(self):
         super().__post_init__()  # Tall prunes only when it is the final class
         stair_climb.add_terms(self)
+        self.disable_zero_weight_rewards()
+
+
+MOVE_TURN_ENVS = 0.2  # [CFG] share of robots turning in place at each 10 s resample (robot_lab: ~3%)
+MOVE_STANDING_ENVS = 0.15  # [CFG] share standing still (robot_lab: 2%)
+
+
+@configclass
+class B2WMoveEnvCfg(B2WStairsTallEnvCfg):
+    """Movement stage (Sky 2026-12-06): fine-tune the stair climber on flat + rough ground to hold the
+    pose, hold still without a command and turn by diagonal stepping (tasks/locomotion/movement.py).
+
+    The Tall task's observations, actions, robot and PPO settings unchanged, so a Climb checkpoint
+    loads whole (actor, critic, optimizer); only the terrain, the command mix and the rewards differ.
+    The climb terms are left out: there are no stairs.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()  # Tall prunes only when it is the final class
+        self.scene.terrain.terrain_generator = terrains.training_generator("move")
+        self.commands.base_velocity = move_command.turn_stand(
+            self.commands.base_velocity, rel_turn_envs=MOVE_TURN_ENVS, rel_standing_envs=MOVE_STANDING_ENVS)
+        movement.add_terms(self)
         self.disable_zero_weight_rewards()
 
 

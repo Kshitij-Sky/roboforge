@@ -59,13 +59,26 @@ def cmd_new(a) -> int:
 
 
 def cmd_train(a) -> int:
+    """A fresh run, or a fine-tune: ``init_from: <run>[:<checkpoint>]`` in the experiment (or
+    ``--init-from``) loads that checkpoint (policy, value function, optimizer, iteration count) into
+    this experiment's task, which must have the same observations and actions."""
     exp = R.load_experiment(a.experiment)
     physics = a.physics or exp.physics
     iters = a.iterations or exp.max_iterations
+    init = a.init_from or exp.init_from
+    ckpt, extra, target = None, None, iters
+    if init:
+        run_ref, _, ck = init.partition(":")
+        ckpt = R.find_run(run_ref).checkpoint(ck or "latest")
+        src = R.find_run(run_ref).owner_of(ckpt)
+        start = int(ckpt.stem.split("_")[1])
+        target = start + iters
+        extra = {"initialised_from": {"run": src.id, "checkpoint": ckpt.name, "iteration": start}}
     return _launch(
         experiment=exp.name, task=exp.task, physics=physics, envs=a.envs or exp.num_envs,
-        iters=iters, target=iters, seed=a.seed or exp.seed, overrides=[*exp.override_args(), *a.set],
+        iters=iters, target=target, seed=a.seed or exp.seed, overrides=[*exp.override_args(), *a.set],
         ordering=R.ordering_args(physics), experiment_yaml=exp.raw_text, note=a.note, detach=a.detach,
+        checkpoint=ckpt, extra=extra,
     )
 
 
@@ -371,6 +384,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("experiment"); p.add_argument("--set", nargs="*", default=[], help="extra overrides, e.g. env.rewards.upward.weight=0")
     p.add_argument("--iterations", type=int); p.add_argument("--envs", type=int); p.add_argument("--physics"); p.add_argument("--seed", type=int)
     p.add_argument("--note", default=""); p.add_argument("--detach", action="store_true", help="run in the background")
+    p.add_argument("--init-from", default="",
+                   help="fine-tune: start from <run>[:<checkpoint>] (overrides the experiment's)")
     p.set_defaults(fn=cmd_train)
     p = sub.add_parser("build", help="write a robot package's URDF (and MJCF) into its build/ folder")
     p.add_argument("robots", nargs="*", help="robot package names (default: all in robots/)")

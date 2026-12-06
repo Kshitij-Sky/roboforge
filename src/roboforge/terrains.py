@@ -97,10 +97,14 @@ TRAINING_MIXES = {
     "stairs": {"stairs_up": 0.35, "stairs_down": 0.35, "flat": 0.15, "rough": 0.15},  # [CFG]
     # Sky 2026-12-05: stairs only, half up and half down, tall risers, standard tread (see TALL_RISER_M)
     "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
+    # Sky 2026-12-06: fine-tune the stair climber on flat + rough ground to hold the pose and learn the
+    # stepping yaw. Rough is the 0.02-0.10 m random-uniform field, the same on every row.
+    "move": {"flat": 0.5, "rough": 0.5},
 }
 TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
     "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
     "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
+    "move": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
 }
 
 

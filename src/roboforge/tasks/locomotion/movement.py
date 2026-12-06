@@ -1,0 +1,308 @@
+"""Movement rewards for the flat-ground stage (Sky 2026-12-06). Any terrain; trained first on a plane.
+
+Why: the diagonal stair-climb run (b2w_stairs_climb_physx, model_15300) climbs every riser Sky tried,
+but (Sky, playback) it drops into a low knees-bent stance on any movement command, yaws by pitching
+one leg outside the stance and spinning a tilted wheel, refuses to descend (turns round to climb
+again) and, with no command on a slope, rolls down until it can hold its pose. Measured
+[MEAS, torque_probe]: rear knee +45% at 1 m/s on flat, rear thigh RMS 54-60% of peak while climbing,
+rear wheels at 78% of peak RMS standing still.
+
+Sky's plan: fine-tune model_15300 on flat + rough ground (task RoboForge-Velocity-Move-B2W-v0) to
+hold the pose and learn the yaw, then fine-tune that onto stairs (descent, holding on a slope).
+Wanted here:
+  hold still     no command: stay where it is, without fighting itself (wheels idle)
+  pose           keep the standing pose while moving too, except a leg that is lifted or blocked
+  stepping yaw   every turn (in place or while driving) by diagonal stepping, not wheel spin: for
+                 yaw left, FL and RR lift and land further round the body in the turn direction
+                 (outward allowed, not required), then FR and RL; lifted legs only ever a diagonal
+
+Terms:
+  move_hold        - metres the base drifted from where the command went to zero (+ HOLD_YAW_M per
+                     radian of heading drift), capped at HOLD_CAP_M; anchored afresh at each stop
+  move_hold_effort - sum over wheels of (wheel torque / its limit)^2 while holding: wheels at rest
+  yaw_wheel_spread - sum over wheels of |spin - mean spin of the four| while yaw is commanded:
+                     driving straight spins all four alike; skid-steer or one tilted wheel does not
+  yaw_scrub        - sum over wheels in contact of the speed along the wheel's axle while yaw is
+                     commanded: a wheel dragged sideways is turning the robot on friction
+  yaw_step         + per touchdown of a lifted wheel while yaw is commanded: how far the foot moved
+                     round the base, in the base frame, in the commanded turn direction, from
+                     liftoff to touchdown (+-STEP_CAP_M per step, so stepping back undoes it)
+  diagonal, air_time  stair_climb's two terms without its stairs-tile gate: non-diagonal lifted
+                      pairs; wheel air time beyond 0.3 s
+  joint_pos_penalty   robot_lab's posture penalty with lifted or blocked legs left out and the hip
+                      (splay) joints left out while yaw is commanded; weight POSE_WEIGHT
+
+Every threshold and weight is [CFG], set by reasoning; the step and scrub terms are pure functions
+tested in tests/test_movement.py.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import torch
+
+from roboforge.tasks.locomotion import stair_climb as C
+from roboforge.tasks.locomotion.stair_stepping import WHEELS, _t
+
+CMD_MIN = 0.1  # [CFG] |v_xy| and |yaw| under this: no command (robot_lab's joint_pos_penalty threshold)
+YAW_CMD_MIN = 0.2  # [CFG] yaw command above this [rad/s]: a turn, done by stepping
+HOLD_CAP_M = 1.0  # [CFG] drift stops growing here
+HOLD_YAW_M = 0.3  # [CFG] metres of drift per radian of heading drift (half the 0.66 m wheelbase [URDF])
+STEP_CAP_M = 0.15  # [CFG] most foot travel paid per step, either sign
+WHEEL_TAU_MAX = 20.0  # [URDF] B2-W wheel effort limit, N*m
+# [CFG] robot_lab's -1.0 x 2.5. At -1.0 the crouch on the move cost 1.5/s in b2w_stairs_climb_physx at
+# 15 000 [MEAS, TensorBoard] while linear tracking paid 1.29/s and yaw tracking 0.50/s: cheaper than what
+# it bought. x2.5 prices the same crouch at 3.75/s, above what linear tracking pays. The standing scale
+# (robot_lab's 5x) is unchanged, so standing becomes 12.5 per radian of offset.
+POSE_WEIGHT = -2.5
+
+WEIGHTS = {  # [CFG] Sky 2026-12-06 movement set
+    # 0.5 m of drift costs 2.5/s for as long as it stays there: more than the posture penalty saved by
+    # rolling to flat ground (standing scale 5 x a 0.3-0.5 rad leg offset on a stair, 1.5-2.5/s)
+    "move_hold": -5.0,
+    # four wheels at their limit cost 4/s; model_15300 standing (rear 78%, front 54% RMS) ~1.8/s
+    "move_hold_effort": -1.0,
+    # model_15300 turning in place at 1 rad/s [MEAS, turn_probe]: 0.53 rad/s reached (0.62/s of yaw
+    # tracking), front-right wheel splayed and spinning +14.9 rad/s, spread 23 rad/s, 0.80 m/s of sideways
+    # drag summed over wheels in contact. These two price that trick at 2.3 + 1.6 = 3.9/s, ~6x its pay.
+    "yaw_wheel_spread": -0.1,  # per rad/s of spread
+    "yaw_scrub": -2.0,  # per m/s of sideways wheel drag, summed over wheels in contact
+    "yaw_step": 2.0,  # per metre of foot travel round the base: a 0.1 m step pays 0.2
+    "diagonal": -2.0,  # stair_climb's, per non-diagonal lifted pair per second
+    "air_time": -2.0,  # stair_climb's, per wheel-second of air beyond 0.3 s
+}
+
+
+# --------------------------------------------------------------------------- pure state machines
+
+@dataclass
+class Hold:
+    anchor_xy: torch.Tensor  # (N, 2) base position where the command went to zero
+    anchor_yaw: torch.Tensor  # (N,)
+    was_holding: torch.Tensor  # (N,) bool
+
+    @classmethod
+    def zeros(cls, n: int, device="cpu") -> Hold:
+        return cls(torch.zeros(n, 2, device=device), torch.zeros(n, device=device),
+                   torch.zeros(n, dtype=torch.bool, device=device))
+
+
+def hold_step(h: Hold, *, xy: torch.Tensor, yaw: torch.Tensor, holding: torch.Tensor,
+              fresh: torch.Tensor) -> torch.Tensor:
+    """(N,) drift from the anchor while holding (0 otherwise); the anchor is set when holding starts."""
+    start = holding & (~h.was_holding | fresh)
+    h.anchor_xy = torch.where(start[:, None], xy, h.anchor_xy)
+    h.anchor_yaw = torch.where(start, yaw, h.anchor_yaw)
+    h.was_holding = holding.clone()
+    dyaw = torch.atan2(torch.sin(yaw - h.anchor_yaw), torch.cos(yaw - h.anchor_yaw)).abs()
+    drift = torch.linalg.norm(xy - h.anchor_xy, dim=-1) + HOLD_YAW_M * dyaw
+    return torch.where(holding, drift.clamp(max=HOLD_CAP_M), torch.zeros_like(drift))
+
+
+@dataclass
+class Steps:
+    in_air: torch.Tensor  # (N, W) bool: off the ground this step
+    was_lifted: torch.Tensor  # (N, W) bool: lifted (not just flicker) at some point this stretch
+    lo: torch.Tensor  # (N, W, 2) base-frame wheel position at liftoff
+
+    @classmethod
+    def zeros(cls, n: int, wheels: int = len(WHEELS), device="cpu") -> Steps:
+        b = torch.zeros(n, wheels, dtype=torch.bool, device=device)
+        return cls(b, b.clone(), torch.zeros(n, wheels, 2, device=device))
+
+
+def step_track(s: Steps, *, r_body: torch.Tensor, contact: torch.Tensor, lifted: torch.Tensor,
+               yaw_cmd: torch.Tensor, fresh: torch.Tensor) -> torch.Tensor:
+    """(N, W) metres each wheel moved round the base in the commanded turn direction, paid at touchdown.
+
+    r_body (N, W, 2): wheel centres relative to the base, base frame. A stretch counts only if the
+    wheel was lifted (above its support height), so contact flicker on flat ground pays nothing.
+    """
+    air = ~contact & ~fresh[:, None]
+    start = air & ~s.in_air
+    s.lo = torch.where(start[..., None], r_body, s.lo)
+    s.was_lifted = torch.where(start, lifted, s.was_lifted | (air & lifted))
+    land = contact & s.in_air & s.was_lifted & ~fresh[:, None]
+    mid = 0.5 * (r_body + s.lo)
+    tang = torch.stack([-mid[..., 1], mid[..., 0]], dim=-1)  # z x r: counter-clockwise round the base
+    tang = tang / torch.linalg.norm(tang, dim=-1, keepdim=True).clamp(min=1e-6)
+    sign = torch.sign(yaw_cmd) * (yaw_cmd.abs() > YAW_CMD_MIN)
+    along = ((r_body - s.lo) * tang).sum(-1).clamp(-STEP_CAP_M, STEP_CAP_M) * sign[:, None]
+    s.in_air = air
+    s.was_lifted = s.was_lifted & air
+    return torch.where(land, along, torch.zeros_like(along))
+
+
+def wheel_spin_spread(spin: torch.Tensor) -> torch.Tensor:
+    """(N,) sum over wheels of |spin - mean spin|: zero when all four roll alike."""
+    return (spin - spin.mean(dim=1, keepdim=True)).abs().sum(dim=1)
+
+
+def scrub(v_axle: torch.Tensor, contact: torch.Tensor) -> torch.Tensor:
+    """(N,) sum over wheels in contact of the wheel-centre speed along the axle (sideways drag)."""
+    return (v_axle.abs() * contact.float()).sum(dim=1)
+
+
+# --------------------------------------------------------------------------- env glue
+
+def _quat_rotate_inverse(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+    """Rotate v by the inverse of unit quaternion q (w, x, y, z); broadcasts over leading dims."""
+    w, xyz = q[..., :1], q[..., 1:]
+    t = 2.0 * torch.cross(xyz, v, dim=-1)
+    return v - w * t + torch.cross(xyz, t, dim=-1)
+
+
+def _quat_rotate(q: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+    w, xyz = q[..., :1], q[..., 1:]
+    t = 2.0 * torch.cross(xyz, v, dim=-1)
+    return v + w * t + torch.cross(xyz, t, dim=-1)
+
+
+class MoveState:
+    """Per-env state shared by the movement terms, advanced once per env step."""
+
+    def __init__(self, env, command_name: str = "base_velocity"):
+        robot = env.scene["robot"]
+        feet = [f"{w}_foot" for w in WHEELS]
+        self.command_name = command_name
+        self.body_ids = robot.find_bodies(feet, preserve_order=True)[0]
+        names = list(robot.joint_names)
+        self.wheel_j = [names.index(f"{w}_foot_joint") for w in WHEELS]
+        self.hip_j = [j for j, n in enumerate(names) if n.endswith("_hip_joint")]
+        n, dev = env.num_envs, env.device
+        self.hold = Hold.zeros(n, dev)
+        self.steps = Steps.zeros(n, device=dev)
+        self.step = -1
+        self.started = False
+        z = torch.zeros(n, device=dev)
+        self.drift, self.spread, self.scrub, self.effort = z.clone(), z.clone(), z.clone(), z.clone()
+        self.step_pay = torch.zeros(n, len(WHEELS), device=dev)
+        self.holding = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.yawing = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.upright = torch.zeros(n, dtype=torch.bool, device=dev)
+
+    def advance(self, env) -> None:
+        robot = env.scene["robot"]
+        cl = C.state(env)  # contacts, lifted wheels, upright (advanced once per step too)
+        cmd = env.command_manager.get_command(self.command_name)
+        fresh = env.episode_length_buf <= 1
+        if not self.started:  # RSL-RL starts at random episode lengths (see stair_climb.ClimbState)
+            fresh = torch.ones_like(fresh)
+            self.started = True
+        self.holding = (torch.linalg.norm(cmd[:, :2], dim=1) < CMD_MIN) & (cmd[:, 2].abs() < CMD_MIN)
+        self.yawing = cmd[:, 2].abs() > YAW_CMD_MIN
+        self.upright = cl.upright
+
+        root_q = _t(robot.data.root_quat_w)
+        root_p = _t(robot.data.root_pos_w)
+        self.drift = hold_step(self.hold, xy=root_p[:, :2], yaw=_t(robot.data.heading_w), holding=self.holding,
+                               fresh=fresh)
+
+        wheel_p = _t(robot.data.body_pos_w)[:, self.body_ids]
+        q4 = root_q[:, None].expand(-1, len(WHEELS), -1)
+        r_body = _quat_rotate_inverse(q4, wheel_p - root_p[:, None])[..., :2]
+        sensor = env.scene.sensors["contact_forces"]
+        f = _t(sensor.data.net_normal_forces_w)[:, cl.sensor_ids]
+        contact = torch.linalg.norm(f, dim=-1) >= C.CONTACT_N
+        self.step_pay = step_track(self.steps, r_body=r_body, contact=contact, lifted=cl.out.lifted,
+                                   yaw_cmd=cmd[:, 2], fresh=fresh)
+
+        spin = _t(robot.data.joint_vel)[:, self.wheel_j]
+        self.spread = wheel_spin_spread(spin)
+        wheel_q = _t(robot.data.body_quat_w)[:, self.body_ids]
+        axle = _quat_rotate(wheel_q, torch.tensor([0.0, 1.0, 0.0], device=wheel_q.device).expand_as(wheel_p))
+        bv = getattr(robot.data, "body_lin_vel_w", None)
+        v_w = _t(bv if bv is not None else robot.data.body_link_lin_vel_w)[:, self.body_ids]
+        self.scrub = scrub((v_w * axle).sum(-1), contact)
+        tau = _t(robot.data.applied_torque)[:, self.wheel_j]
+        self.effort = (tau / WHEEL_TAU_MAX).pow(2).sum(dim=1)
+
+
+def state(env) -> MoveState:
+    st = getattr(env, "_roboforge_move", None)
+    if st is None:
+        st = env._roboforge_move = MoveState(env)
+    if st.step != env.common_step_counter:
+        st.advance(env)
+        st.step = env.common_step_counter
+    return st
+
+
+# --------------------------------------------------------------------------- reward terms
+
+def move_hold(env) -> torch.Tensor:
+    st = state(env)
+    return st.drift * st.upright.float()
+
+
+def move_hold_effort(env) -> torch.Tensor:
+    st = state(env)
+    return st.effort * (st.holding & st.upright).float()
+
+
+def yaw_wheel_spread(env) -> torch.Tensor:
+    st = state(env)
+    return st.spread * (st.yawing & st.upright).float()
+
+
+def yaw_scrub(env) -> torch.Tensor:
+    st = state(env)
+    return st.scrub * (st.yawing & st.upright).float()
+
+
+def yaw_step(env) -> torch.Tensor:
+    st = state(env)
+    return st.step_pay.sum(dim=1) * st.upright.float() / env.step_dt
+
+
+def move_diagonal(env) -> torch.Tensor:
+    cl = C.state(env)
+    return C.diagonal_violations(cl.out.lifted) * (cl.upright & ~cl.fresh).float()
+
+
+def move_air_time(env) -> torch.Tensor:
+    cl = C.state(env)
+    return cl.out.air_excess.sum(dim=1) * (cl.upright & ~cl.fresh).float()
+
+
+def joint_pos_penalty_move(env, command_name: str, asset_cfg, stand_still_scale: float,
+                           velocity_threshold: float, command_threshold: float) -> torch.Tensor:
+    """stair_climb's posture penalty (lifted or blocked legs left out) with the hips left out while
+    yaw is commanded: splaying a leg outward to turn is allowed, crouching is not."""
+    asset = env.scene[asset_cfg.name]
+    st, cl = state(env), C.state(env)
+    ids = asset_cfg.joint_ids
+    if isinstance(ids, slice):
+        ids = list(range(asset.num_joints))[ids]
+    cmd = torch.linalg.norm(env.command_manager.get_command(command_name), dim=1)
+    body_vel = torch.linalg.norm(_t(asset.data.root_lin_vel_b)[:, :2], dim=1)
+    dq = _t(asset.data.joint_pos)[:, ids] - _t(asset.data.default_joint_pos)[:, ids]
+    legs = [cl.joint_leg.get(j) for j in ids]
+    if any(lg is not None for lg in legs):
+        cols = torch.tensor([lg if lg is not None else 0 for lg in legs], device=dq.device)
+        is_leg = torch.tensor([lg is not None for lg in legs], device=dq.device)
+        dq = dq * ~(cl.out.exempt[:, cols] & is_leg)
+    is_hip = torch.tensor([j in st.hip_j for j in ids], device=dq.device)
+    dq = dq * ~(st.yawing[:, None] & is_hip)
+    running = torch.linalg.norm(dq, dim=1)
+    reward = torch.where(torch.logical_or(cmd > command_threshold, body_vel > velocity_threshold),
+                         running, stand_still_scale * running)
+    reward *= torch.clamp(-_t(asset.data.projected_gravity_b)[:, 2], 0, 0.7) / 0.7
+    return reward
+
+
+TERMS = {"move_hold": move_hold, "move_hold_effort": move_hold_effort, "yaw_wheel_spread": yaw_wheel_spread,
+         "yaw_scrub": yaw_scrub, "yaw_step": yaw_step, "diagonal": move_diagonal, "air_time": move_air_time}
+
+
+def add_terms(cfg, weights: dict[str, float] | None = None, pose_weight: float = POSE_WEIGHT) -> None:
+    """Add the movement terms, swap in the movement posture penalty at pose_weight."""
+    from isaaclab.managers import RewardTermCfg as RewTerm
+
+    w = {**WEIGHTS, **(weights or {})}
+    for name, func in TERMS.items():
+        setattr(cfg.rewards, name, RewTerm(func=func, weight=w[name]))
+    cfg.rewards.joint_pos_penalty.func = joint_pos_penalty_move
+    cfg.rewards.joint_pos_penalty.weight = pose_weight
+
