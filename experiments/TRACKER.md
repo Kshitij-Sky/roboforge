@@ -99,6 +99,7 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 
 ## Done
 
+- 2026-12-06 Wheel flicker vs `air_time` (Sky: make the air-time penalty global to keep the wheels loaded): it is already global (movement.py's `air_time`, no stairs gate, since the Move run) but only counts air beyond 0.3 s. `model_17300`'s flicker is far shorter `[MEAS, gait_probe]`: driving 1 m/s, wheels under 1 N 21–47% of the time in 28–43 ms stretches, 7–11 a second, 1–2 mm high; side-stepping 0.5 m/s, 41–100 ms stretches, 4–14 mm. A grace short enough to catch it would also price real steps. Left for after the scratch run: a contact term while no wheel is blocked and no step is wanted (Sky's fallback).
 - 2026-12-06 `side_drag` and `side_step` added to All-terrain v1 (Sky: one change for wheel drag on small side-steps and turns). Pre-flight on 17300: drag −0.97/s, side steps −0.14/s `[MEAS]`. Tests: 140.
 - 2026-12-06 Climb and descent pay capped at the commanded speed (v1 only); scratch experiment `b2w_allterrain_scratch_physx` (v1 task, no checkpoint); v0 run folder to the Recycle Bin (Sky). Tests: 137.
 - 2026-12-06 All-terrain v0 stopped at 20,100 (Sky: 19.9k forgot the yaw); v1 built with the Move run's yaw (heading control only, ±1 rad/s, `yaw_step` back), from `model_17300`. Tests: 134.
