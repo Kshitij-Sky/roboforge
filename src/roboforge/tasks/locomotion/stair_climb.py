@@ -36,6 +36,9 @@ Terms (zero off the stairs tiles; joint_pos_penalty is robot_lab's there):
   stair_reverse   - base speed against the commanded direction, m/s
   stair_descend   + metres a wheel's support height fell below its anchor (new lows only), same cap
                   (All-terrain task only, Sky 2026-12-06: model_15300 would not descend; nothing paid it)
+  Speed cap (env cfg climb_speed_cap, All-terrain v1, Sky 2026-12-06): stair_climb and stair_descend x
+                  speed_cap(), 1 up to the commanded speed and command / speed along it above, so the pay per
+                  second stops growing past the command: no reward for rushing up or throwing itself down
 
 Commanded direction. By default it is the command in the robot's own frame, so climbing pays
 whichever way the robot faces: model_15300 turned round on down tiles and climbed back up (Sky,
@@ -223,6 +226,11 @@ def intended_heading(psi_ref: torch.Tensor, *, heading: torch.Tensor, target: to
     return psi, torch.where(use_target, target, psi)
 
 
+def speed_cap(v_along: torch.Tensor, v_cmd: torch.Tensor) -> torch.Tensor:
+    """(N,) scale on climb / descent pay: 1 up to the commanded speed, v_cmd / v_along above it."""
+    return (v_cmd / v_along.clamp(min=1e-6)).clamp(max=1.0)
+
+
 def diagonal_violations(lifted: torch.Tensor) -> torch.Tensor:
     """(N,) number of lifted wheel pairs that are not a diagonal."""
     return sum((lifted[:, a] & lifted[:, b]).float() for a, b in FORBIDDEN)
@@ -307,6 +315,8 @@ class ClimbState:
         self.dir_w = torch.zeros(n, 2, device=env.device)  # commanded direction, world xy
         self.log_acc = torch.zeros(len(self.types), len(LOG_COLS), device=env.device)
         self.intended = bool(getattr(env.cfg, "climb_intended_heading", False))  # see the module docstring
+        self.speed_capped = bool(getattr(env.cfg, "climb_speed_cap", False))  # see the module docstring
+        self.pay_scale = torch.ones(n, device=env.device)
         self.psi_ref = torch.zeros(n, device=env.device)
         self.psi_intended = torch.zeros(n, device=env.device)
         self.cmd_count = None
@@ -361,6 +371,9 @@ class ClimbState:
         c, s = torch.cos(yaw), torch.sin(yaw)
         dx, dy = self.cmd_dir_b[:, 0], self.cmd_dir_b[:, 1]
         dir_w = self.dir_w = torch.stack([c * dx - s * dy, s * dx + c * dy], dim=-1)
+        if self.speed_capped:
+            v_along = (_t(robot.data.root_lin_vel_w)[:, :2] * dir_w).sum(-1)
+            self.pay_scale = speed_cap(v_along, speed)
 
         xy = _t(robot.data.root_pos_w)[:, :2]
         dq = torch.where(self.fresh, torch.zeros_like(speed), ((xy - self.prev_xy) * dir_w).sum(-1))
@@ -395,7 +408,7 @@ def state(env) -> ClimbState:
 
 def stair_climb(env) -> torch.Tensor:
     st = state(env)
-    return st.out.climb_gain.sum(dim=1) / st.dt
+    return st.out.climb_gain.sum(dim=1) / st.dt * st.pay_scale
 
 
 def stair_lift(env) -> torch.Tensor:
@@ -415,7 +428,7 @@ def stair_air_time(env) -> torch.Tensor:
 
 def stair_descend(env) -> torch.Tensor:
     st = state(env)
-    return st.out.descend_gain.sum(dim=1) / st.dt
+    return st.out.descend_gain.sum(dim=1) / st.dt * st.pay_scale
 
 
 def stair_reverse(env) -> torch.Tensor:

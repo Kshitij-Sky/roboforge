@@ -120,3 +120,32 @@ def test_all_terrain_v1_experiment_starts_again_from_17300():
     exp = runs.load_experiment("b2w_allterrain_v1_physx")
     assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v1"
     assert exp.init_from == "b2w_move_physx/20261206-091342:17300"
+
+
+def test_speed_cap_pays_in_full_up_to_the_command_and_no_more_per_second_above():
+    from roboforge.tasks.locomotion import stair_climb as C
+
+    v_cmd = torch.tensor([0.5, 0.5, 0.5, 0.5, 0.0])
+    v_along = torch.tensor([0.2, 0.5, 1.0, -0.3, 0.4])  # slow, on command, 2x, backing off, no command
+    cap = C.speed_cap(v_along, v_cmd)
+    assert cap[:4].tolist() == pytest.approx([1.0, 1.0, 0.5, 1.0])
+    assert float(cap[4]) == 0.0  # nothing commanded: no pay (stair pay is gated on a command anyway)
+    # pay per second ~ metres per second x cap: flat past the commanded speed
+    assert float(v_along[2] * cap[2]) == pytest.approx(float(v_along[1] * cap[1]))
+
+
+def test_speed_cap_is_on_in_v1_only():
+    pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge.tasks.locomotion import stairs as S
+
+    assert S.B2WAllTerrainV1EnvCfg().climb_speed_cap
+    assert not getattr(S.B2WAllTerrainEnvCfg(), "climb_speed_cap", False)
+    assert not getattr(S.B2WStairsClimbEnvCfg(), "climb_speed_cap", False)
+
+
+def test_scratch_experiment_is_v1_from_nothing():
+    from roboforge import runs
+
+    exp, ft = runs.load_experiment("b2w_allterrain_scratch_physx"), runs.load_experiment("b2w_allterrain_v1_physx")
+    assert exp.task == ft.task and not exp.init_from
+    assert (exp.physics, exp.num_envs, exp.seed) == (ft.physics, ft.num_envs, ft.seed)

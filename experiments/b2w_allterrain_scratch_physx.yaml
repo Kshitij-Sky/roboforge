@@ -1,0 +1,16 @@
+# All-terrain from scratch, PhysX (Sky 2026-12-06): can ONE policy learn all six movements (forward, reverse,
+# left, right, turn left, turn right) on flat and rough ground and climb and descend stairs, starting from
+# nothing? The same task as b2w_allterrain_v1_physx (RoboForge-Velocity-AllTerrain-B2W-v1: the Move run's
+# rewards and yaw, the climb terms on stairs tiles with descent paid and climb / descent pay capped at the
+# commanded speed); the only difference is the start: random weights instead of model_17300. Compared with
+# model_17300 (Sky's benchmark) the next day. The terrain curriculum is the staging inside one run: every
+# robot starts on the easy rows (risers from 0.10 m) and reaches taller stairs only by crossing them.
+# The from-scratch climb run reached stair row ~6.3 by ~2000 iterations at ~6.4 min / 100 [MEAS]; 10000 here is
+# more than a night: stop whenever.
+description: B2-W all-terrain v1 from scratch (one policy, flat + rough + stairs up/down), PhysX
+task: RoboForge-Velocity-AllTerrain-B2W-v1
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

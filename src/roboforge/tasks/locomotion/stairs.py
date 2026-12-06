@@ -171,6 +171,8 @@ ALL_MOVE_WEIGHTS = {"yaw_step": 0.0}  # dropped: paid 0.07-0.70/s for spinning f
 # command to 0.33-0.38x [MEAS, TensorBoard]. model_17300's fast snap turn is fine (Sky).
 V1_HEADING_ENVS = 1.0  # every moving robot steers to a heading target (robot_lab, the Move run)
 V1_YAW_RANGE = (-1.0, 1.0)  # rad/s, the Move run's (robot_lab's)
+# Climb and descent pay capped at the commanded speed (Sky 2026-12-06): 1 m/s down a 0.18 / 0.30 m flight
+# pays ~12/s of descent against at most 3/s of linear tracking [EST], so rushing always paid.
 
 
 @configclass
@@ -214,7 +216,10 @@ class B2WAllTerrainEnvCfg(B2WStairsTallEnvCfg):
 @configclass
 class B2WAllTerrainV1EnvCfg(B2WAllTerrainEnvCfg):
     """All-terrain with the Move run's yaw: heading control for every robot, yaw +-1 rad/s, yaw_step at its
-    Move weight. Everything else is v0's (terrain, climb and descent pay, hold settle, behaviour log)."""
+    Move weight; climb and descent pay capped at the commanded speed. Everything else is v0's (terrain,
+    climb and descent pay along the intended heading, hold settle, behaviour log)."""
+
+    climb_speed_cap: bool = True  # read by stair_climb.ClimbState
 
     def __post_init__(self):
         super().__post_init__()
