@@ -27,6 +27,13 @@ Terms:
   yaw_step         + per touchdown of a lifted wheel while yaw is commanded: how far the foot moved
                      round the base, in the base frame, in the commanded turn direction, from
                      liftoff to touchdown (+-STEP_CAP_M per step, so stepping back undoes it)
+  side_drag        - yaw_scrub's sideways wheel drag while NO turn is commanded (All-terrain v1, Sky
+                     2026-12-06: model_17300 drags its wheels on small side-step and yaw commands and steps
+                     only on big ones); with yaw_scrub, drag is priced at all times
+  side_step        + per touchdown of a lifted wheel while a sideways command (|vy| >= CMD_MIN) is given:
+                     how far it moved sideways in the base frame, in the commanded direction, from liftoff
+                     to touchdown (+-STEP_CAP_M per step); paid no faster than the commanded sideways speed
+                     (stair_climb.speed_cap). Equal weight to side_drag: lift-and-drag-back breaks even
   diagonal, air_time  stair_climb's two terms without its stairs-tile gate: non-diagonal lifted
                       pairs; wheel air time beyond 0.3 s
   joint_pos_penalty   robot_lab's posture penalty with lifted or blocked legs left out and the hip
@@ -95,6 +102,12 @@ WEIGHTS = {  # [CFG] Sky 2026-12-06 movement set
 }
 
 
+SIDE_WEIGHTS = {  # [CFG] All-terrain v1 (Sky 2026-12-06), added by add_side_terms, not by add_terms
+    "side_drag": -2.0,  # per m/s of sideways wheel drag, wheels in contact, no turn commanded: yaw_scrub's
+    "side_step": 2.0,  # per metre a lifted wheel moved sideways in the commanded direction: yaw_step's
+}
+
+
 # --------------------------------------------------------------------------- pure state machines
 
 @dataclass
@@ -154,6 +167,22 @@ def step_track(s: Steps, *, r_body: torch.Tensor, contact: torch.Tensor, lifted:
     tang = tang / torch.linalg.norm(tang, dim=-1, keepdim=True).clamp(min=1e-6)
     sign = torch.sign(yaw_cmd) * (yaw_cmd.abs() > YAW_CMD_MIN)
     along = ((r_body - s.lo) * tang).sum(-1).clamp(-STEP_CAP_M, STEP_CAP_M) * sign[:, None]
+    s.in_air = air
+    s.was_lifted = s.was_lifted & air
+    return torch.where(land, along, torch.zeros_like(along))
+
+
+def side_step_track(s: Steps, *, r_body: torch.Tensor, contact: torch.Tensor, lifted: torch.Tensor,
+                    vy_cmd: torch.Tensor, fresh: torch.Tensor) -> torch.Tensor:
+    """(N, W) metres each wheel moved sideways (base y) in the commanded sideways direction, liftoff to
+    touchdown, paid at touchdown; lifted stretches only (a dragged wheel pays nothing), +-STEP_CAP_M."""
+    air = ~contact & ~fresh[:, None]
+    start = air & ~s.in_air
+    s.lo = torch.where(start[..., None], r_body, s.lo)
+    s.was_lifted = torch.where(start, lifted, s.was_lifted | (air & lifted))
+    land = contact & s.in_air & s.was_lifted & ~fresh[:, None]
+    sign = torch.sign(vy_cmd) * (vy_cmd.abs() >= CMD_MIN)
+    along = (r_body[..., 1] - s.lo[..., 1]).clamp(-STEP_CAP_M, STEP_CAP_M) * sign[:, None]
     s.in_air = air
     s.was_lifted = s.was_lifted & air
     return torch.where(land, along, torch.zeros_like(along))
@@ -219,11 +248,14 @@ class MoveState:
         self.hold = Hold.zeros(n, dev)
         self.settle_s = float(getattr(env.cfg, "move_hold_settle_s", 0.0))  # All-terrain: HOLD_SETTLE_S
         self.steps = Steps.zeros(n, device=dev)
+        self.side_steps = Steps.zeros(n, device=dev)
         self.step = -1
         self.started = False
         z = torch.zeros(n, device=dev)
         self.drift, self.spread, self.scrub, self.effort = z.clone(), z.clone(), z.clone(), z.clone()
         self.step_pay = torch.zeros(n, len(WHEELS), device=dev)
+        self.side_pay = torch.zeros(n, len(WHEELS), device=dev)
+        self.side_cap = torch.ones(n, device=dev)
         self.holding = torch.zeros(n, dtype=torch.bool, device=dev)
         self.yawing = torch.zeros(n, dtype=torch.bool, device=dev)
         self.upright = torch.zeros(n, dtype=torch.bool, device=dev)
@@ -255,6 +287,10 @@ class MoveState:
         contact = torch.linalg.norm(f, dim=-1) >= C.CONTACT_N
         self.step_pay = step_track(self.steps, r_body=r_body, contact=contact, lifted=cl.out.lifted,
                                    yaw_cmd=cmd[:, 2], fresh=fresh)
+        self.side_pay = side_step_track(self.side_steps, r_body=r_body, contact=contact, lifted=cl.out.lifted,
+                                        vy_cmd=cmd[:, 1], fresh=fresh)
+        vy_along = _t(robot.data.root_lin_vel_b)[:, 1] * torch.sign(cmd[:, 1])
+        self.side_cap = C.speed_cap(vy_along, cmd[:, 1].abs())
 
         spin = _t(robot.data.joint_vel)[:, self.wheel_j]
         self.spread = wheel_spin_spread(spin)
@@ -342,6 +378,16 @@ def yaw_scrub(env) -> torch.Tensor:
     return st.scrub * (st.yawing & st.upright).float()
 
 
+def side_drag(env) -> torch.Tensor:
+    st = state(env)
+    return st.scrub * (~st.yawing & st.upright).float()
+
+
+def side_step(env) -> torch.Tensor:
+    st = state(env)
+    return st.side_pay.sum(dim=1) * st.side_cap * st.upright.float() / env.step_dt
+
+
 def yaw_step(env) -> torch.Tensor:
     st = state(env)
     return st.step_pay.sum(dim=1) * st.upright.float() / env.step_dt
@@ -391,6 +437,15 @@ def behaviour_log(env, env_ids) -> dict[str, float]:
 
 TERMS = {"move_hold": move_hold, "move_hold_effort": move_hold_effort, "yaw_wheel_spread": yaw_wheel_spread,
          "yaw_scrub": yaw_scrub, "yaw_step": yaw_step, "diagonal": move_diagonal, "air_time": move_air_time}
+
+
+def add_side_terms(cfg, weights: dict[str, float] | None = None) -> None:
+    """Add side_drag and side_step (All-terrain v1) at SIDE_WEIGHTS."""
+    from isaaclab.managers import RewardTermCfg as RewTerm
+
+    w = {**SIDE_WEIGHTS, **(weights or {})}
+    cfg.rewards.side_drag = RewTerm(func=side_drag, weight=w["side_drag"])
+    cfg.rewards.side_step = RewTerm(func=side_step, weight=w["side_step"])
 
 
 def add_terms(cfg, weights: dict[str, float] | None = None, pose_weight: float = POSE_WEIGHT) -> None:

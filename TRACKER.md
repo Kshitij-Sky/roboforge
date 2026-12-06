@@ -62,7 +62,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the from-scratch all-terrain run** before bed: `uv run rf train b2w_allterrain_scratch_physx --detach --note "all-terrain v1 from scratch"` (one policy, v1 task: the Move run's rewards and yaw + climb and descent pay capped at the commanded speed; compared with 17300 tomorrow; Claude reads TensorBoard every 1000 iterations). The fine-tune `b2w_allterrain_v1_physx` (same task from 17300) is next if staged wins. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 8 | Sky | **Start the from-scratch all-terrain run** before bed: `uv run rf train b2w_allterrain_scratch_physx --detach --note "all-terrain v1 from scratch"` (one policy, v1 task: the Move run's rewards and yaw + climb and descent pay capped at the commanded speed + sideways drag priced and sideways steps paid; compared with 17300 tomorrow; Claude reads TensorBoard every 1000 iterations). The fine-tune `b2w_allterrain_v1_physx` (same task from 17300) is next if staged wins. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -233,6 +233,7 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 
 ## Done log
 
+- **2026-12-06** Sideways wheel drag priced at all times and sideways stepping paid (All-terrain v1); 17300 drags 0.97/s worth `[MEAS]`.
 - **2026-12-06** Climb and descent pay capped at the commanded speed; scratch all-terrain experiment built; v0 run folder to the Recycle Bin.
 - **2026-12-06** All-terrain v0 stopped at 20,100 (forgot the yaw); v1 built with the Move run's yaw.
 Newest first.

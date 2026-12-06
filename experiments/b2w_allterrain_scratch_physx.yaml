@@ -2,7 +2,7 @@
 # left, right, turn left, turn right) on flat and rough ground and climb and descend stairs, starting from
 # nothing? The same task as b2w_allterrain_v1_physx (RoboForge-Velocity-AllTerrain-B2W-v1: the Move run's
 # rewards and yaw, the climb terms on stairs tiles with descent paid and climb / descent pay capped at the
-# commanded speed); the only difference is the start: random weights instead of model_17300. Compared with
+# commanded speed, sideways wheel drag priced at all times and sideways stepping paid); the only difference is the start: random weights instead of model_17300. Compared with
 # model_17300 (Sky's benchmark) the next day. The terrain curriculum is the staging inside one run: every
 # robot starts on the easy rows (risers from 0.10 m) and reaches taller stairs only by crossing them.
 # The from-scratch climb run reached stair row ~6.3 by ~2000 iterations at ~6.4 min / 100 [MEAS]; 10000 here is

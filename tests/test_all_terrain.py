@@ -109,7 +109,10 @@ def test_all_terrain_v1_is_v0_with_the_move_runs_yaw():
     r1, r0, rm = terms(v1), terms(v0), terms(move)
     for name in ("track_ang_vel_z_exp", "yaw_step", "yaw_wheel_spread", "yaw_scrub"):  # the Move run's yaw
         assert r1[name] == rm[name]
-    assert {n: t for n, t in r1.items() if n != "yaw_step"} == r0  # everything else is v0's
+    from roboforge.tasks.locomotion import movement as Mv
+    assert (r1["side_drag"][:2], r1["side_step"][:2]) == ((Mv.side_drag, -2.0), (Mv.side_step, 2.0))
+    added = {"yaw_step", "side_drag", "side_step"}
+    assert {n: t for n, t in r1.items() if n not in added} == r0  # everything else is v0's
     assert v1.scene.terrain.terrain_generator == v0.scene.terrain.terrain_generator
     assert v1.climb_intended_heading and v1.move_hold_settle_s == v0.move_hold_settle_s
 

@@ -173,6 +173,9 @@ V1_HEADING_ENVS = 1.0  # every moving robot steers to a heading target (robot_la
 V1_YAW_RANGE = (-1.0, 1.0)  # rad/s, the Move run's (robot_lab's)
 # Climb and descent pay capped at the commanded speed (Sky 2026-12-06): 1 m/s down a 0.18 / 0.30 m flight
 # pays ~12/s of descent against at most 3/s of linear tracking [EST], so rushing always paid.
+# Sideways drag priced at all times and sideways stepping paid (movement.add_side_terms, Sky 2026-12-06):
+# model_17300 drags its wheels sideways on small side-step and yaw commands and steps only on big ones, and
+# yaw_scrub priced drag only while a turn above 0.2 rad/s was commanded.
 
 
 @configclass
@@ -216,8 +219,9 @@ class B2WAllTerrainEnvCfg(B2WStairsTallEnvCfg):
 @configclass
 class B2WAllTerrainV1EnvCfg(B2WAllTerrainEnvCfg):
     """All-terrain with the Move run's yaw: heading control for every robot, yaw +-1 rad/s, yaw_step at its
-    Move weight; climb and descent pay capped at the commanded speed. Everything else is v0's (terrain,
-    climb and descent pay along the intended heading, hold settle, behaviour log)."""
+    Move weight; climb and descent pay capped at the commanded speed; sideways wheel drag priced at all
+    times and sideways stepping paid (side_drag, side_step). Everything else is v0's (terrain, climb and
+    descent pay along the intended heading, hold settle, behaviour log)."""
 
     climb_speed_cap: bool = True  # read by stair_climb.ClimbState
 
@@ -229,6 +233,7 @@ class B2WAllTerrainV1EnvCfg(B2WAllTerrainEnvCfg):
         c.rel_heading_envs = V1_HEADING_ENVS
         c.ranges.ang_vel_z = V1_YAW_RANGE
         self.rewards.yaw_step = RewTerm(func=movement.yaw_step, weight=movement.WEIGHTS["yaw_step"])
+        movement.add_side_terms(self)
 
 
 @configclass

@@ -170,3 +170,43 @@ def test_move_experiment_fine_tunes_the_stair_climber():
     exp = runs.load_experiment("b2w_move_physx")
     assert exp.task == "RoboForge-Velocity-Move-B2W-v0"
     assert exp.init_from == "b2w_stairs_climb_physx/20261205-155458:15300"
+
+
+# --------------------------------------------------------------------------- side_step (All-terrain v1)
+
+class SideWheel(Wheel):
+    """Wheel, scored by side_step_track under a sideways command vy."""
+
+    def __init__(self, vy=0.5):
+        self.vy = vy
+        super().__init__(yaw_cmd=0.0)
+
+    def tick(self, xy, contact=T, lifted=F, fresh=False):
+        r = torch.tensor([[[0.33, 0.25], list(xy), [-0.33, 0.25], [-0.33, -0.25]]])
+        c = torch.tensor([[T, contact, T, T]])
+        lf = torch.tensor([[F, lifted, F, F]])
+        pay = M.side_step_track(self.s, r_body=r, contact=c, lifted=lf, vy_cmd=torch.tensor([self.vy]),
+                                fresh=torch.tensor([fresh]))
+        assert float(pay[0, [0, 2, 3]].abs().sum()) == 0.0
+        self.paid += float(pay[0, 1])
+        return self
+
+
+def test_a_lifted_step_in_the_commanded_sideways_direction_pays_its_sideways_travel():
+    to = (0.36, -0.25 + 0.08)  # front-right foot steps 8 cm left (and 3 cm forward, which is not paid)
+    assert SideWheel(vy=0.5).step_to(to).paid == pytest.approx(0.08)
+    assert SideWheel(vy=-0.5).step_to(to).paid == pytest.approx(-0.08)  # against the command: costs
+
+
+def test_side_steps_pay_nothing_dragged_or_without_a_sideways_command_and_are_capped():
+    to = (0.33, -0.25 + 0.08)
+    assert SideWheel(vy=0.5).step_to(to, lifted=False).paid == 0.0  # slid or flickered, not lifted
+    assert SideWheel(vy=0.05).step_to(to).paid == 0.0  # under CMD_MIN: no sideways command
+    assert SideWheel(vy=0.2).step_to((0.33, -0.25 + 0.5)).paid == pytest.approx(M.STEP_CAP_M)
+    w = SideWheel(vy=0.5).step_to(to).step_to(FR_XY)  # there and back: nothing net
+    assert w.paid == pytest.approx(0.0, abs=1e-6)
+
+
+def test_side_terms_are_not_in_the_move_set_and_weigh_like_the_yaw_pair():
+    assert not {"side_drag", "side_step"} & set(M.TERMS)  # Move and All-terrain v0 unchanged
+    assert {"side_drag": M.WEIGHTS["yaw_scrub"], "side_step": M.WEIGHTS["yaw_step"]} == M.SIDE_WEIGHTS
