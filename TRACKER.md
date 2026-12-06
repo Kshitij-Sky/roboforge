@@ -44,8 +44,8 @@ description pipeline (P1) has started.
   (`b2w_allterrain_physx`) was stopped at 20,100: its held yaw rates made it forget the yaw (Sky,
   19.9k playback). Its run folder is in the Recycle Bin (Sky). The v1 task
   (Move run's yaw, climb and descent pay capped at the commanded speed) is training from scratch
-  overnight (`b2w_allterrain_scratch_physx/20261206-192723`), compared with 17300 tomorrow. At 2000 it is
-  stuck: no driving, every robot on row 0, and ~40–55% of robot-time not upright `[MEAS, EST]`; cause not
+  overnight (`b2w_allterrain_scratch_physx/20261206-192723`), compared with 17300 tomorrow. At 2000 and 3000
+  it is stuck: no driving, every robot on row 0, and ~40–55% of robot-time not upright `[MEAS, EST]`; cause not
   identified (not wheel contact, so no restart).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
