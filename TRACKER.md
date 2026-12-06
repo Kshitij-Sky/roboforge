@@ -44,7 +44,8 @@ description pipeline (P1) has started.
   (`b2w_allterrain_physx`) was stopped at 20,100: its held yaw rates made it forget the yaw (Sky,
   19.9k playback). Its run folder is in the Recycle Bin (Sky). The v1 task
   (Move run's yaw, climb and descent pay capped at the commanded speed) is training from scratch
-  overnight (`b2w_allterrain_scratch_physx/20261206-192723`), compared with 17300 tomorrow.
+  overnight (`b2w_allterrain_scratch_physx/20261206-192723`), compared with 17300 tomorrow. At 1000 it holds
+  and turns but does not drive yet, the same stage as the earlier from-scratch runs `[MEAS]`.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
