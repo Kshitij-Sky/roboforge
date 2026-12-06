@@ -9,10 +9,68 @@
 |---|---|---|---|---|
 | `v1_wheeled_quad` | parametric `robot.yaml` | **M0** | ✅ | 64.94 kg `[WB]`; 1:1 knee, hub wheels, no closed loops; `rf build` → URDF + MJCF |
 | `unitree_b2w` | package referencing robot_lab v3.0.0's URDF | vendor | `rf check` ✅ ready | Gate 1 ✅: identical to robot_lab's task; P4 bring-up reference |
-| Unitree Go2-W | robot_lab v3.0.0 (dependency) | vendor | n/a | Real-robot deploys exist via rl_sar |
+| Unitree Go2-W | robot_lab v3.0.0 (dependency) | vendor | n/a | Real-robot deploys exist via rl_sar. 19.52 kg `[URDF]`, a third of our class |
+| Unitree A2-W | `vendor/unitree_ros-master/robots/a2w_description` (Unitree, BSD per package.xml); not in robot_lab | vendor | dry run: 1 blocker | 49.39 kg `[URDF]`, our 50–55 kg class. See [A2-W dry run](#a2-w-dry-run-2026-12-06) |
 | Unitree G1 | robot_lab / Isaac Lab | vendor | n/a | P9 humanoid check |
 
 Vendor models are used through robot_lab and never copied here (master D-007).
+
+## A2-W dry run (2026-12-06)
+
+Sky asked what our pipeline lacks to train an A2-W on our motors. Unitree's own description is
+already on disk: `D:\Robots\vendor\unitree_ros-master\robots\a2w_description\a2_wheel.urdf` plus
+16 STL meshes (12 MB). A second file, `urdf/X2-0807urdf(轮式).urdf`, is the raw SolidWorks export
+(Chinese joint names, mesh collisions, zero limits): not usable.
+
+**The robot `[URDF]`.** 49.39 kg, base 19.65 kg. Joints are already `{FL,FR,RL,RR}_{hip,thigh,calf,wheel}_joint`.
+Thigh and calf 0.275 m each (B2-W 0.35). Hip x ±0.259 m, y ±0.075 m; thigh offset 0.128 m.
+Wheel radius 0.0949 m, width 0.050 m (from the STL bounds). Primitive collisions on every link
+except the wheels, which are meshes.
+
+| Joint | A2-W limit `[URDF]` | Our motor `[3P]` | Comparison |
+|---|---|---|---|
+| hip, thigh | 120 N·m, 22 rad/s | RS04: 120 N·m peak, 40 cont; 20.9 rad/s no-load, 120 N·m flat to 10.5 rad/s at 48 V | same peak, a little slower |
+| calf | 180 N·m, 14.7 rad/s | QDD 300: 300 N·m peak, 60 cont; 11.1 rad/s | +67% torque, −24% speed |
+| wheel | 24.5 N·m, 114 rad/s | RS06: 36 N·m peak, 11 cont; 50.3 rad/s no-load | 4.8 m/s free at 48 V on this wheel `[WB]` |
+
+**Dry run** (scratch package outside the repo, our three motors, `rf check` then `rf build`):
+1. **Blocker:** the URDF's root is a `world` link with a `floating` joint to `base_link`. `rf check`
+   reports "link world has no inertial". Fix: `rf build` strips a floating root (small change).
+   With it stripped by hand, `rf check` passes apart from the known gaps: `[EST]` rotor inertias,
+   no latency, no sensors.
+2. **Pipeline gap:** the wheel collision override takes one `offset` for all four wheels. A2-W's
+   tyres sit 49.4 mm out along the axle, +y on the left wheels and −y on the right (STL bounds;
+   centres of mass ±51 mm `[URDF]`). One offset cannot express that mirror, and with none (the
+   dry run) the cylinders land 49 mm inboard of the tyres. B2-W has the same convention (FL wheel
+   centre of mass +51 mm `[URDF]`); it has not shown because B2-W keeps its mesh collision.
+   Fix: mirror the offset's y on the right legs, or take each centre from its mesh bounds.
+3. **Source location:** `source.urdf` is a path inside the package or `robot_lab:`. A2-W is not in
+   robot_lab, and pointing at `D:\Robots\vendor` would break the public repo. Copying the URDF
+   and meshes into `robots/unitree_a2w/source/` needs an exception to master D-007 ("vendor models
+   only through robot_lab"). Sky's call.
+4. **Motor masses:** the URDF link masses include Unitree's own motors. Our motors change limits,
+   armature and friction, not mass (the same caveat as `rf inspect`'s what-if). There is no
+   "as-shipped" A2-W preset: robot_lab has no A2, so Unitree's gains are not known (`[EST]`).
+5. **Start pose `[EST]`:** B2-W's angles (thigh 0.8, calf −1.5 rad) on these legs put the wheel
+   centre 0.40 m below the hip, so the base stands at ~0.50 m `[WB]`. Not yet spawn-gated.
+6. `rf check` still prints "actuators from robot_lab sim settings" for any vendor model, even with
+   our motors (wrong text).
+
+**What already works.** The motors go on a vendor URDF unchanged. `rf build` applies the cylinder.
+`RoboForge-Velocity-{Flat,Rough}-unitree_a2w-v0` would register on build: robot_lab's B2-W task
+with this robot.
+
+**What the B2-W behaviour needs on top.** The Move and climb tasks are B2-W only:
+- they subclass robot_lab's B2-W config;
+- they hard-code the `{FL,..}_foot` / `_foot_joint` names (A2-W: `_wheel`, `_wheel_joint`);
+- they use B2-W's 20 N·m wheel limit, the hold yaw arm (0.3 m, half B2-W's wheelbase; A2-W
+  0.52 m), the 0.15 m step cap and stairs sized for 0.35 m legs.
+Fix: a robot-generic Move task built on `generic.py`, with names from the built URDF and limits
+from the actuator config.
+
+Both robots have 16 joints and the same observation terms, so B2-W's `model_18299` could seed an
+A2-W run. Before trying it, check that the joint order matches; the dynamics differ (49 vs 82 kg,
+shorter legs) `[EST]`.
 
 ## Robot contract
 

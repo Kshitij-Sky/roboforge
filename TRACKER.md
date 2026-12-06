@@ -34,9 +34,11 @@ description pipeline (P1) has started.
   pose; climbing loads the rear thigh at 54–60% of peak RMS and uses 3.1–3.5 kW of leg power
   `[MEAS, torque_probe]`. In playback it climbs risers 0.3–0.7 of the range but will not descend
   (turns round to climb), rolls down a slope with no command, crouches on any command and yaws on a
-  tilted, splayed wheel (Sky). Next (Sky 2026-12-06): fine-tune `model_15300` on half flat, half
-  rough to hold the pose, hold still and yaw by diagonal stepping (`b2w_move_physx`, built, waiting
-  for Sky's go); then a stairs fine-tune for descent and holding on a slope.
+  tilted, splayed wheel (Sky). The movement fine-tune (`b2w_move_physx`, 3000 iterations on half
+  flat, half rough) fixed that: diagonal-stepping yaw, wheel yaw gone, pose holds (Sky); wheel-yaw
+  penalties −82%, yaw tracking 0.61 → 0.90 of 1.5, plateau from ~17300 `[MEAS]`. It lost climbing
+  (barely difficulty 0.3), the right side-step is weaker than the left and the rear legs sometimes
+  stay splayed after a turn (Sky). Next: Sky picks the training plan and whether to bring up A2-W.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -54,7 +56,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the movement fine-tune** when ready: `uv run rf train b2w_move_physx --detach --note "movement fine-tune from model_15300"` (3000 iterations from `model_15300` of `20261205-155458`, half flat, half rough, PhysX). It adds hold-still, stepping-yaw and wheel-yaw penalties and posture ×2.5; the climb run's low pose costs torque (rear thigh RMS 54–60% of peak climbing) `[MEAS, torque_probe]`. Then check in `rf play`: holds the pose on the move, stands still with no command, turns by diagonal steps | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Pick the next training plan** (movement run `20261206-091342` done, `model_18299`: stepping yaw, holds the pose, climbing lost) `[OBS]`: a stairs-only fine-tune erases movement the way the movement fine-tune erased climbing, so the next stage should keep flat and rough in the mix (Claude's proposal: warm-start from `model_18299` on flat + rough + stairs up and down, movement terms on every tile, climb terms with the heading and descent fixes on stairs tiles); and whether to bring up the A2-W (49.4 kg `[URDF]`, our class) | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#a2-w-dry-run-2026-12-06) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -226,6 +228,11 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-06** Movement run done: diagonal-stepping yaw, wheel yaw gone, pose holds; climbing lost
+  (Sky). A2-W dry run through `rf check` / `rf build` with our motors: one blocker (the URDF's
+  `world` root) and one pipeline gap (the wheel collision override has one offset for all four wheels; A2-W's tyres
+  sit ±49 mm along the axle, mirrored left and right, so the cylinders land inboard).
 
 - **2026-12-06** Movement fine-tune built (Sky): task `RoboForge-Velocity-Move-B2W-v0`, experiment
   `b2w_move_physx`, from the stair climber's `model_15300` on half flat, half rough. Hold still,
