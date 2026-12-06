@@ -40,8 +40,10 @@ description pipeline (P1) has started.
   (barely difficulty 0.3), the right side-step is weaker than the left and the rear legs sometimes
   stay splayed after a turn (Sky). Sky picked `model_17300` (stepping yaw, even side-steps, still
   ~difficulty 0.3 stairs). It turns at 6 rad/s when a 1 rad/s yaw command is held, because training
-  only ever used heading control `[MEAS, gait_probe]`. Next: the all-terrain fine-tune
-  (`b2w_allterrain_physx`, built, waiting for Sky's go).
+  only ever used heading control `[MEAS, gait_probe]`. The all-terrain fine-tune
+  (`b2w_allterrain_physx`) is running, ETA ~19:35. At 19.8k: linear tracking, pose and side-steps
+  still improve; held-rate yaw undershoots (0.36× the command, flat since 18k); stair rows fall 3.6 → 1.6,
+  mostly from slow climbing, partly from held-rate robots driving circles the curriculum demotes `[MEAS]`.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -59,7 +61,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Start the all-terrain fine-tune** when ready: `uv run rf train b2w_allterrain_physx --detach --note "all-terrain from move 17300"` (4000 iterations from `b2w_move_physx` `model_17300`; a quarter each of flat, rough, stairs up, stairs down; climb pay along the intended heading, descent paid, half the robots on a held yaw rate, yaw ±3 rad/s). Watch `Curriculum/climb/level_up` / `level_down`, `Curriculum/behaviour/away_pct_down` (turning round), `yaw_rate_ratio` (→ 1), `base_height_moving_m`; stop when it degrades. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 8 | Claude → Sky | **All-terrain fine-tune running** (`b2w_allterrain_physx` `20261206-144743`, ETA ~19:35). Mid-run read at 19.8k in experiments: rewards working except held-rate yaw (undershoots, flat) and hold drift (flat); stair rows still falling. When it ends: deterministic gait + climb probes of the last checkpoint against 17300, then resume with the yaw-reward and curriculum fixes if Sky agrees. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
