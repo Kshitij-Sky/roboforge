@@ -29,8 +29,10 @@ description pipeline (P1) has started.
   rewards pay nothing for lifting a leg. The stair-stepping run (10 000) came out worse: legs keep
   rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next was
   robot_lab's task on a stairs-only grid (risers 0.10–0.40 m); it still backs off (Sky). The diagonal
-  stair-climb rewards (`b2w_stairs_climb_physx`, running since 15:54) took the curriculum level from
-  0.27 to ~6.5 by iteration 2000 `[MEAS]`; at 2600 it climbs with the diagonal alternation (Sky).
+  stair-climb rewards (`b2w_stairs_climb_physx`) took the curriculum level from 0.27 to ~6.5 by
+  iteration 2000 `[MEAS]` and climb with the diagonal alternation (Sky). Stopped at 15309: very low
+  pose; climbing loads the rear thigh at 54–60% of peak RMS and uses 3.1–3.5 kW of leg power
+  `[MEAS, torque_probe]`. Next: Sky's fine-tune with a pose-holding penalty.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -48,7 +50,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Running since 15:54** (`20261205-155458`, diagonal stair-climb rewards, 20 000 iterations): curriculum level 0.27 → 6.5 between 1200 and ~2000, flat since `[MEAS]`; metres climbed per episode down 26% from their 1600 peak. Sky at `model_2600`: climbs amazingly with the diagonal alternation; pose loose, body close to the stairs (nothing in the reward asks for body height). At 15221 `[MEAS]`: since ~6500 it climbs about twice as much per episode with fewer non-diagonal overlaps, but yaw tracking fell 0.78 → 0.50 of 1.5, posture and effort worsened, level 6.05 → 5.11, σ 1.96 → 2.28; total reward flat. Check yaw: `uv run rf play b2w_stairs_climb_physx --checkpoint 6000 --terrain stairs_tall_up --difficulty 0.5 --envs 9`, then the same with `--checkpoint 15200`. Fallback if it stalls: Sky's staged riser curriculum | [experiments](experiments/TRACKER.md#experiments) |
+| 8 | Sky | **Decide the climb fine-tune** (run `20261205-155458` stopped at 15309, `model_15300`): the low pose costs torque (rear knee +45% at 1 m/s; rear thigh RMS 54–60% of peak climbing, 44–45% at `model_6000`; 3.1–3.5 kW leg power on up tiles; rear wheels 78% of peak RMS standing still) `[MEAS, torque_probe]`. Sky's plan: resume with a pose-holding penalty | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -220,6 +222,10 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 Newest first.
+
+- **2026-12-06** Climb run stopped at 15309 (Sky). `torque_probe.py`: the low pose raises the rear
+  knee torque 45% at 1 m/s and the rear thigh to 54–60% of peak RMS while climbing (the assumed
+  continuous band); 3.1–3.5 kW absolute leg power on up tiles, at most 0.54 kW of it useful `[WB]`.
 
 - **2026-12-05** Climb run at 2600 climbs with the diagonal alternation (Sky). Climb scalars added to
   TensorBoard for the next run or a resume: level per tile type, climbing and non-diagonal lifts per
