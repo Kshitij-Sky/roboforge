@@ -243,6 +243,8 @@ def describe(gen_cfg) -> list[str]:
     sx, sy = gen_cfg.size
     out = [f"{rows} rows x {cols} columns of {sx:g} x {sy:g} m tiles ({rows * sx:g} m x {cols * sy:g} m); "
            "difficulty rises along the rows (x)"]
+    if gen_cfg.border_width <= 0:
+        out.append("no border: the tiles are the whole map, outside them is out of bounds")
     scatter = getattr(gen_cfg, "scatter", None)
     if scatter:
         name, k = scatter
@@ -345,6 +347,23 @@ def robot_lab_friction(cfg) -> bool:
         static_friction=float(ev.params["static_friction_range"][0]),
         dynamic_friction=float(ev.params["dynamic_friction_range"][0]))
     return True
+
+
+def scan_reach_m(cfg) -> float:
+    """Furthest height-scan ray from the base, any heading: half the grid's diagonal (the scan turns with the
+    robot's yaw). B2-W: 1.6 x 1.0 m grid -> 0.94 m [CFG, robot_lab]."""
+    size = cfg.scene.height_scanner.pattern_cfg.size
+    return math.hypot(size[0] / 2, size[1] / 2)
+
+
+def no_outer_border(cfg) -> None:
+    """Sky 2026-12-07: no flat border round the grid; anything outside the tiles is out of bounds. The grid is
+    the whole map (Isaac Lab's default is a 20 m flat border), and a robot is ended (as a time-out, robot_lab's
+    terrain_out_of_bounds) when its base comes within the height scan's reach of the edge, rounded up to 0.1 m:
+    beyond the edge there is no ground for the scan's rays to hit, and an unhit ray is not a number the
+    rewards that read the scan can use."""
+    cfg.scene.terrain.terrain_generator.border_width = 0.0
+    cfg.terminations.terrain_out_of_bounds.params["distance_buffer"] = math.ceil(scan_reach_m(cfg) * 10) / 10
 
 
 def fixed_friction(cfg, mu: float) -> None:

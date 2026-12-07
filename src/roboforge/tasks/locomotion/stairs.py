@@ -272,6 +272,7 @@ class B2WFlatRoughEnvCfg(B2WAllTerrainV2EnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.scene.terrain.terrain_generator = terrains.training_generator("flat_rough")
+        terrains.no_outer_border(self)  # Sky 2026-12-07: outside the grid is out of bounds
         for name in FLAT_ROUGH_DROPPED:  # robot_lab's pruning has run; Isaac Lab's managers skip None terms
             setattr(self.rewards, name, None)
 
@@ -301,6 +302,7 @@ class B2WStairsOnlyEnvCfg(B2WStairsClimbEnvCfg):
 
         self.rewards.stair_descend = RewTerm(func=stair_climb.stair_descend, weight=ALL_DESCEND_WEIGHT)
         self.curriculum.behaviour = CurrTerm(func=movement.behaviour_log)
+        terrains.no_outer_border(self)  # Sky 2026-12-07: outside the grid is out of bounds
 
 
 @configclass

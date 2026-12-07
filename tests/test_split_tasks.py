@@ -145,6 +145,38 @@ def test_stairs_only_task_is_the_climb_task_with_v2s_climb_settings():
     assert _obs(ours) == _obs(climb) == _obs(S.B2WFlatRoughEnvCfg())  # checkpoints load across the split
 
 
+def test_split_tasks_have_no_flat_border_and_end_robots_at_the_grid_edge():
+    """Sky 2026-12-07: no flat border round the checkerboard; outside it is out of bounds. Ended a scan's reach
+    inside the edge (0.94 m for the B2-W's 1.6 x 1.0 m scan, any heading), so every ray still hits ground."""
+    pytest.importorskip("robot_lab.assets.unitree")
+    import math
+
+    from roboforge.tasks.locomotion import stairs as S
+
+    for C in (S.B2WFlatRoughEnvCfg, S.B2WStairsOnlyEnvCfg):
+        cfg = C()
+        gen = cfg.scene.terrain.terrain_generator
+        assert gen.border_width == 0.0
+        assert terrains.scan_reach_m(cfg) == pytest.approx(math.hypot(0.8, 0.5))
+        oob = cfg.terminations.terrain_out_of_bounds
+        assert oob.params["distance_buffer"] == 1.0 and oob.time_out  # truncated, not a failure (robot_lab)
+        assert "no border: the tiles are the whole map, outside them is out of bounds" in terrains.describe(gen)
+    for C in (S.B2WStairsClimbEnvCfg, S.B2WAllTerrainV2EnvCfg):  # the earlier runs' tasks are unchanged
+        cfg = C()
+        assert cfg.scene.terrain.terrain_generator.border_width == 20.0
+        assert cfg.terminations.terrain_out_of_bounds.params["distance_buffer"] == 3.0
+
+
+def test_a_borderless_grid_mesh_ends_at_the_tiles():
+    cfg = terrains._generator(terrains._MIXES["flat_rough"], 5, 5, (0.0, 1.0), scatter=terrains.SCATTER["flat_rough"])
+    cfg.border_width = 0.0
+    lo, hi = AlternatingTerrainGenerator(cfg, device="cpu").terrain_mesh.bounds
+    assert lo[:2] == pytest.approx([-20.0, -20.0]) and hi[:2] == pytest.approx([20.0, 20.0])
+    cfg.border_width = 20.0
+    lo, hi = AlternatingTerrainGenerator(cfg, device="cpu").terrain_mesh.bounds
+    assert lo[:2] == pytest.approx([-40.0, -40.0])  # Isaac Lab's border, as before
+
+
 def test_split_experiments_train_from_scratch_and_are_registered():
     import gymnasium as gym
 

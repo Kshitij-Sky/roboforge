@@ -68,6 +68,12 @@ class RoughGradedTerrainCfg(HfRandomUniformTerrainCfg):
 class AlternatingTerrainGenerator(TerrainGenerator):
     cfg: AlternatingTerrainGeneratorCfg
 
+    def _add_terrain_border(self):
+        """Isaac Lab always adds the flat border; at border_width 0 it would be zero-thickness boxes. None:
+        the grid is the whole map (terrains.no_outer_border, Sky 2026-12-07)."""
+        if self.cfg.border_width > 0:
+            super()._add_terrain_border()
+
     def _tile_cfg(self, cfg):
         """This tile's sub-terrain cfg: a stairs tile gets its own tread depth, a graded rough tile its own
         bump spacing."""

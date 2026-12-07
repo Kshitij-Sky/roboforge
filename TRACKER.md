@@ -71,7 +71,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Go on the split tasks** (Sky 2026-12-07; both ready, from scratch, nothing launched): look at the terrain with `uv run rf terrain b2w_flatrough_physx` and `uv run rf terrain b2w_stairsonly_physx`, then `uv run rf train <experiment>` on Sky's go. Claude reads TensorBoard every 1000 iterations once one runs. Stair gauge: `uv run rf climb <run>` (whole flights per riser, up and down; `model_15300`: 100% up to 0.40 m, no descent; `model_17300`: no climbing from 0.19 m, descends to 0.28 m `[MEAS]`). The fine-tune `b2w_allterrain_v1_physx` (from 17300) stays the fallback. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 8 | Sky | **Go on the split tasks** (Sky 2026-12-07; both ready, from scratch, nothing launched; no outer border, out of bounds 1.0 m inside the grid edge): look at the terrain with `uv run rf terrain b2w_flatrough_physx` and `uv run rf terrain b2w_stairsonly_physx`, then `uv run rf train <experiment>` on Sky's go. Claude reads TensorBoard every 1000 iterations once one runs. Stair gauge: `uv run rf climb <run>` (whole flights per riser, up and down; `model_15300`: 100% up to 0.40 m, no descent; `model_17300`: no climbing from 0.19 m, descends to 0.28 m `[MEAS]`). The fine-tune `b2w_allterrain_v1_physx` (from 17300) stays the fallback. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -241,6 +241,8 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
    docstrings or the README.
 
 ## Done log
+
+- **2026-12-07** Split tasks: Isaac Lab's 20 m flat border removed (Sky); outside the grid is out of bounds.
 
 - **2026-12-07** `rf climb`: whole stair flights per riser, up and down; 15300 climbs to 0.40 m (no descent), 17300 lost climbing `[MEAS]`.
 
