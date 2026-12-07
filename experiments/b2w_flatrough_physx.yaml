@@ -3,7 +3,10 @@
 # 80% rough, the rough as rough as possible. Isaac Lab's rough field ignores difficulty (every rough row of
 # the Move and all-terrain grids was the same 0.02-0.10 m field); here the field's top height rises
 # 0.04 -> 0.24 m with the curriculum row (terrains.ROUGH_TOP_M), so Curriculum/climb/level_rough_graded reads
-# how rough. Rewards and commands: All-terrain v2's movement half (penalty gate off), climb pays removed.
+# how rough. Flat tiles are scattered among the rough (every 5th tile, none touching) on a 10 x 10 grid
+# (80 m x 80 m), and the bump spacing is drawn per tile, 0.10-0.40 m (Sky: the first grid was too big and
+# mostly flat; vary the roughness). Rewards and commands: All-terrain v2's movement half (penalty gate off),
+# climb pays removed.
 description: B2-W flat + rough from scratch (20% flat, graded rough), PhysX
 task: RoboForge-Velocity-FlatRough-B2W-v0
 physics: ovphysx

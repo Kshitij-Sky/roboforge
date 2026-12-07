@@ -35,8 +35,9 @@ wheel up past 0.3 s. Every payout is
 gated on new ground along the command, so pumping a leg pays nothing.
 
 Split (Sky 2026-12-07): the all-terrain v2 scratch run stood, drove and turned but never climbed, so one
-task per skill. Flat + rough: v2's movement half on 20% flat and 80% graded rough (the rough field's top
-height rises with the row). Stairs only: the Climb task on the tall stairs grid with v2's climb settings.
+task per skill. Flat + rough: v2's movement half on 20% flat and 80% graded rough (flat tiles scattered among
+the rough; the rough field's top height rises with the row, its bump spacing varies tile to tile). Stairs
+only: the Climb task on the tall stairs grid with v2's climb settings.
 
 Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
 benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
@@ -259,7 +260,8 @@ FLAT_ROUGH_DROPPED = ("stair_climb", "stair_lift", "stair_reverse", "stair_desce
 @configclass
 class B2WFlatRoughEnvCfg(B2WAllTerrainV2EnvCfg):
     """Flat + rough (Sky 2026-12-07): 20% flat, 80% rough, the rough as rough as possible (terrains
-    "flat_rough": the rough field's top height rises 0.04 -> 0.24 m with the curriculum row, terrains.ROUGH_TOP_M).
+    "flat_rough": a 10 x 10 grid, flat on every 5th tile, scattered so no two touch; the rough field's top
+    height rises 0.04 -> 0.24 m with the curriculum row and its bump spacing is drawn per tile, 0.10-0.40 m).
 
     All-terrain v2's movement half, unchanged: its commands (20% turn in place, 15% standing, heading
     control, yaw +-1 rad/s), the movement and side terms, hold settle, behaviour log and the penalty gate

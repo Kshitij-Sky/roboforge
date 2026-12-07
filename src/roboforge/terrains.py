@@ -32,7 +32,7 @@ import dataclasses
 import math
 
 PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed",
-           "stairs_tall", "stairs_tall_up", "stairs_tall_down", "rough_graded")
+           "stairs_tall", "stairs_tall_up", "stairs_tall_down", "rough_graded", "flat_rough")
 
 TILE_M = 8.0                  # [CFG] Isaac Lab ROUGH_TERRAINS_CFG tile size
 STEP_HEIGHT_M = (0.05, 0.25)  # [CFG] riser height across difficulty 0 -> 1 (robot_lab: 0.05-0.23)
@@ -55,12 +55,16 @@ STANDARD_TREAD_M = 0.30       # [CFG] robot_lab / Isaac Lab; code minimums 0.254
 # field ignores difficulty (hf_terrains.random_uniform_terrain), so the "rough" tiles are the same
 # 0.02-0.10 m field on every row and their curriculum row says nothing about roughness. "rough_graded"
 # (terrain_gen.RoughGradedTerrainCfg) is the same field with its top height rising with difficulty: heights
-# drawn from ROUGH_FLOOR_M to the top in ROUGH_STEP_M steps every 0.1 m, the top 0.04 m at difficulty 0 and
-# 0.24 m at 1, one step per row. The "rough" field (top 0.10 m) is row 3. Top row about twice the wheel
-# radius (0.113 m [URDF]), past what wheels can roll over, so the curriculum finds the limit [EST].
+# drawn from ROUGH_FLOOR_M to the top in ROUGH_STEP_M steps, the top 0.04 m at difficulty 0 and 0.24 m at 1,
+# one step per row. The "rough" field (top 0.10 m) is row 3. Top row about twice the wheel radius
+# (0.113 m [URDF]), past what wheels can roll over, so the curriculum finds the limit [EST].
+# Bump spacing (Sky 2026-12-07: vary the roughness): drawn per tile, 0.10-0.40 m between height samples. At
+# 0.10 m (Isaac Lab's, the grid) the field is sharp-edged blocks narrower than the wheel (0.226 m diameter
+# [URDF]); at 0.40 m it is rolling bumps wider than the wheel, the same heights with gentler slopes [EST].
 ROUGH_FLOOR_M = 0.02          # [CFG] Isaac Lab / robot_lab rough field
 ROUGH_STEP_M = 0.02           # [CFG] Isaac Lab / robot_lab rough field
 ROUGH_TOP_M = (0.04, 0.24)    # [EST] top height across difficulty 0 -> 1, see above
+ROUGH_SPACING_M = (0.10, 0.40)  # [EST] bump spacing drawn per tile, see above
 
 
 def rough_top_m(top_range: tuple[float, float], floor: float, step: float, difficulty: float) -> float:
@@ -93,7 +97,7 @@ def _recipes(riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[fl
                                                      platform_width=PLATFORM_M),
         "rough_graded": lambda: RoughGradedTerrainCfg(proportion=1.0, noise_range=(ROUGH_FLOOR_M, ROUGH_TOP_M[1]),
                                                       noise_step=ROUGH_STEP_M, border_width=0.25,
-                                                      top_range=ROUGH_TOP_M),
+                                                      top_range=ROUGH_TOP_M, spacing_range=ROUGH_SPACING_M),
     }
 
 
@@ -106,6 +110,7 @@ _MIXES = {
     "stairs_down": {"stairs_down": 1.0},
     "boxes": {"boxes": 1.0},
     "rough_graded": {"rough_graded": 1.0},
+    "flat_rough": {"flat": 0.2, "rough_graded": 0.8},  # flat scattered among the rough (SCATTER)
     "stairs": {"stairs_up": 0.5, "stairs_down": 0.5},
     "mixed": {k: 1.0 / 6 for k in ("rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes")},
     "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
@@ -129,9 +134,14 @@ TRAINING_MIXES = {
     # stairs_tall, where model_15300 learned to climb.
     "all_terrain": {"flat": 0.25, "rough": 0.25, "stairs_up": 0.25, "stairs_down": 0.25},
     # Sky 2026-12-07: flat + rough, the rough as rough as possible, only 20% flat. The rough is graded by
-    # curriculum row (ROUGH_TOP_M), not the fixed field of "move" and "all_terrain".
+    # curriculum row (ROUGH_TOP_M), not the fixed field of "move" and "all_terrain". Sky, same day, on the
+    # first grid (flat in a block of columns, 80 m x 160 m): too big, mostly flat. Now the flat tiles are
+    # scattered among the rough ones like the stairs checkerboard (SCATTER), on a 10 x 10 grid (TRAINING_GRIDS).
     "flat_rough": {"flat": 0.2, "rough_graded": 0.8},
 }
+# Tile types placed on every k-th tile, staggered so no two touch (terrain_gen.AlternatingTerrainGeneratorCfg)
+SCATTER = {"flat_rough": ("flat", 5)}
+TRAINING_GRIDS = {"flat_rough": (10, 10)}  # rows x cols; the others are Isaac Lab's 10 x 20
 TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
     "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
     "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
@@ -164,6 +174,17 @@ def tile_layout(gen_cfg) -> list[list[str]]:
     stairs-only rewards (tasks/locomotion/stair_stepping.py) to know which tile a robot is on.
     """
     subs = gen_cfg.sub_terrains
+    scatter = getattr(gen_cfg, "scatter", None)
+    if scatter:
+        name, k = scatter
+        if name not in subs or abs(subs[name].proportion - 1.0 / k) > 1e-6:
+            raise ValueError(f"scatter {scatter}: needs sub-terrain '{name}' with proportion 1/{k}")
+        rest = copy.copy(gen_cfg)
+        rest.sub_terrains = {n: c for n, c in subs.items() if n != name}
+        rest.scatter = None
+        base = tile_layout(rest)
+        return [[name if (c + 2 * r) % k == 0 else base[r][c] for c in range(gen_cfg.num_cols)]
+                for r in range(gen_cfg.num_rows)]
     names = list(subs)
     pair = tuple(getattr(gen_cfg, "alternate", None) or ())
     if not set(pair) <= set(names):
@@ -188,7 +209,8 @@ def tile_layout(gen_cfg) -> list[list[str]]:
 
 
 def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, float],
-               riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[float, float] = STEP_WIDTH_M):
+               riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[float, float] = STEP_WIDTH_M,
+               scatter: tuple[str, int] | None = None):
     from roboforge.terrain_gen import AlternatingTerrainGeneratorCfg
 
     # curriculum=True lays tile types out in columns (by proportion) and difficulty along rows,
@@ -200,15 +222,18 @@ def _generator(mix: dict, rows: int, cols: int, difficulty_range: tuple[float, f
         curriculum=True, difficulty_range=difficulty_range, sub_terrains=sub_terrains(mix, riser, tread),
         alternate=ALTERNATE if set(ALTERNATE) <= set(mix) else None,
         step_width_range=tuple(tread) if isinstance(tread, tuple) else None,
+        scatter=scatter,
     )
 
 
-def training_generator(name: str, rows: int = 10, cols: int = 20):
-    """Terrain for a training task: difficulty 0 -> 1 down the rows, tile types across the columns."""
+def training_generator(name: str, rows: int | None = None, cols: int | None = None):
+    """Terrain for a training task: difficulty 0 -> 1 down the rows, tile types across the columns (or
+    scattered, SCATTER). Grid size: TRAINING_GRIDS, else 10 x 20."""
     if name not in TRAINING_MIXES:
         raise ValueError(f"unknown training terrain '{name}' (have: {', '.join(TRAINING_MIXES)})")
     riser, tread = TRAINING_SIZES[name]
-    return _generator(TRAINING_MIXES[name], rows, cols, (0.0, 1.0), riser, tread)
+    r0, c0 = TRAINING_GRIDS.get(name, (10, 20))
+    return _generator(TRAINING_MIXES[name], rows or r0, cols or c0, (0.0, 1.0), riser, tread, SCATTER.get(name))
 
 
 def describe(gen_cfg) -> list[str]:
@@ -218,10 +243,16 @@ def describe(gen_cfg) -> list[str]:
     sx, sy = gen_cfg.size
     out = [f"{rows} rows x {cols} columns of {sx:g} x {sy:g} m tiles ({rows * sx:g} m x {cols * sy:g} m); "
            "difficulty rises along the rows (x)"]
+    scatter = getattr(gen_cfg, "scatter", None)
+    if scatter:
+        name, k = scatter
+        out.append(f"{name}: every {k}th tile, staggered, no two touching "
+                   f"({sum(row.count(name) for row in layout)} of {rows * cols} tiles)")
+        layout = [[None if n == name else n for n in row] for row in layout]
     runs, start = [], 0
     for c in range(1, cols + 1):
         if c == cols or {layout[r][c] for r in range(rows)} != {layout[r][start] for r in range(rows)}:
-            kinds = sorted({layout[r][start] for r in range(rows)})
+            kinds = sorted({layout[r][start] for r in range(rows)} - {None})
             board = " (checkerboard)" if len(kinds) == 2 else ""
             runs.append(f"columns {start}-{c - 1}: {' / '.join(kinds)}{board}")
             start = c
@@ -248,6 +279,8 @@ def describe(gen_cfg) -> list[str]:
         d0, d1 = gen_cfg.difficulty_range
         floor, step = g.noise_range[0], g.noise_step
         out.append(f"rough_graded: heights from {floor:.2f} m to a top that rises with the row, {step:.2f} m steps")
+        if getattr(g, "spacing_range", None):
+            out.append(f"rough_graded bump spacing: {g.spacing_range} m (drawn per tile)")
         for r in range(rows):
             a = rough_top_m(g.top_range, floor, step, d0 + (d1 - d0) * r / rows)
             b = rough_top_m(g.top_range, floor, step, d0 + (d1 - d0) * (r + 1) / rows)
@@ -318,7 +351,7 @@ def apply(cfg, name: str, difficulty: float, num_envs: int = 1, grid: tuple[int,
     cols = max(cols, len(_MIXES[name]))  # one column per tile type at least, or a type goes missing
     cfg.scene.terrain.terrain_type = "generator"
     riser, tread = _PRESET_SIZES.get(name, (STEP_HEIGHT_M, STEP_WIDTH_M))
-    cfg.scene.terrain.terrain_generator = _generator(_MIXES[name], rows, cols, (d, d), riser, tread)
+    cfg.scene.terrain.terrain_generator = _generator(_MIXES[name], rows, cols, (d, d), riser, tread, SCATTER.get(name))
     cfg.scene.terrain.max_init_terrain_level = None
     # playback never ends an episode at the edge or moves robots between rows
     terms = getattr(cfg, "terminations", None)

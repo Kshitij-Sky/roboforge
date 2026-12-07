@@ -51,8 +51,8 @@ description pipeline (P1) has started.
   it stood upright, drove and turned, and was stopped at 5500 by Sky. Playback (Sky): no stair climbing;
   5500 drags a rear leg turning, 4000 yaws better. My "stairs broke out" read was wrong: under one riser
   climbed per episode `[MEAS]`; the curriculum row is not climbing. Folder in the Recycle Bin (Sky).
-  Split into two tasks, ready to train: flat + rough (`b2w_flatrough_physx`: 20% flat, the rough
-  field's top rising 0.04 -> 0.24 m by row) and stairs only (`b2w_stairsonly_physx`: tall stairs, one
+  Split into two tasks, ready to train: flat + rough (`b2w_flatrough_physx`: 10 x 10 grid, 1 tile in 5
+  flat and scattered, the rough field's top rising 0.04 -> 0.24 m by row, bump spacing per tile) and stairs only (`b2w_stairsonly_physx`: tall stairs, one
   riser per staircase, v2's climb settings).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.

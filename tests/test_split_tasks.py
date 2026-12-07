@@ -19,9 +19,27 @@ def test_flat_rough_describes_the_rough_by_row():
     cfg = terrains.training_generator("flat_rough")
     assert {n: s.proportion for n, s in cfg.sub_terrains.items()} == {"flat": 0.2, "rough_graded": 0.8}
     text = "\n".join(terrains.describe(cfg))
-    assert "columns 0-3: flat" in text and "columns 4-19: rough_graded" in text  # 20% of 20 columns
+    assert "10 rows x 10 columns of 8 x 8 m tiles (80 m x 80 m)" in text  # Sky: the 10 x 20 grid was too big
+    assert "flat: every 5th tile, staggered, no two touching (20 of 100 tiles)" in text
+    assert "columns 0-9: rough_graded" in text
     assert "row 0: rough top 0.04-0.06 m" in text and "row 9: rough top 0.22-0.24 m" in text
+    assert "rough_graded bump spacing: (0.1, 0.4) m (drawn per tile)" in text
     assert "risers" not in text  # no stairs
+
+
+def test_flat_tiles_are_scattered_one_in_five_and_never_touch():
+    """Sky 2026-12-07: flat among the rough like the stairs checkerboard, not a block of flat columns."""
+    for rows, cols in ((10, 10), (5, 5)):
+        cfg = terrains._generator(terrains._MIXES["flat_rough"], rows, cols, (0.0, 1.0),
+                                  scatter=terrains.SCATTER["flat_rough"])
+        layout = terrains.tile_layout(cfg)
+        flat = {(r, c) for r in range(rows) for c in range(cols) if layout[r][c] == "flat"}
+        assert len(flat) == rows * cols // 5 and all(row.count("flat") == cols // 5 for row in layout)
+        assert not any((r + dr, c + dc) in flat for r, c in flat for dr in (-1, 0, 1) for dc in (-1, 0, 1)
+                       if (dr, dc) != (0, 0))
+    bad = terrains._generator({"flat": 0.25, "rough_graded": 0.75}, 5, 5, (0.0, 1.0), scatter=("flat", 5))
+    with pytest.raises(ValueError, match="proportion 1/5"):
+        terrains.tile_layout(bad)
 
 
 def test_the_move_and_all_terrain_rough_is_unchanged():
@@ -39,7 +57,7 @@ def _tiles(cfg, monkeypatch):
     orig = AlternatingTerrainGenerator._add_sub_terrain
 
     def spy(self, mesh, origin, row, col, sub):
-        seen.append({"row": row, "col": col, "type": type(sub).__name__, "mesh": mesh})
+        seen.append({"row": row, "col": col, "type": type(sub).__name__, "mesh": mesh, "sub": sub})
         return orig(self, mesh, origin, row, col, sub)
 
     monkeypatch.setattr(AlternatingTerrainGenerator, "_add_sub_terrain", spy)
@@ -47,20 +65,25 @@ def _tiles(cfg, monkeypatch):
     return seen
 
 
-def test_flat_rough_grid_gets_rougher_row_by_row(monkeypatch):
-    cfg = terrains.training_generator("flat_rough", rows=10, cols=5)
+def test_flat_rough_grid_gets_rougher_row_by_row_and_varies_tile_to_tile(monkeypatch):
+    cfg = terrains.training_generator("flat_rough")
     cfg.seed = 3
     tiles = _tiles(cfg, monkeypatch)
     kinds = [t["type"] for t in tiles]
-    assert kinds.count("MeshPlaneTerrainCfg") == 10 and kinds.count("RoughGradedTerrainCfg") == 40
+    assert kinds.count("MeshPlaneTerrainCfg") == 20 and kinds.count("RoughGradedTerrainCfg") == 80
     top = lambda d: terrains.rough_top_m(terrains.ROUGH_TOP_M, terrains.ROUGH_FLOOR_M, terrains.ROUGH_STEP_M, d)  # noqa: E731
-    for t in tiles:
-        if t["type"] != "RoughGradedTerrainCfg":
-            continue
+    rough = [t for t in tiles if t["type"] == "RoughGradedTerrainCfg"]
+    for t in rough:
         lo, hi = t["mesh"].bounds[:, 2]
         r = t["row"]
         assert lo == pytest.approx(0.0, abs=1e-6)  # the tile border, at ground level like every other tile
-        assert top(r / 10) - 1e-6 <= hi <= top((r + 1) / 10) + 1e-6, (r, hi)
+        assert terrains.ROUGH_FLOOR_M < hi <= top((r + 1) / 10) + 1e-6, (r, hi)  # never above the row's top
+    by_row = {r: [t["mesh"].bounds[1, 2] for t in rough if t["row"] == r] for r in range(10)}
+    assert sum(by_row[9]) / len(by_row[9]) - sum(by_row[0]) / len(by_row[0]) > 0.15
+    spacing = [t["sub"].downsampled_scale for t in rough]
+    assert terrains.ROUGH_SPACING_M == (0.10, 0.40)
+    assert all(0.10 <= w <= 0.40 for w in spacing) and len(set(spacing)) == len(spacing)  # one per tile
+    assert max(spacing) - min(spacing) > 0.25
 
 
 def test_every_staircase_has_one_riser_height(monkeypatch):
