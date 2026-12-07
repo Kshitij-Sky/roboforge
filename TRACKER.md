@@ -51,7 +51,8 @@ description pipeline (P1) has started.
   it stands fully upright (`upward` 11.7/s) and drives (speed ratio flat 0.67, row 5.7 on flat); the stairs,
   flat from 500 to 2500, broke out at ~2500 and plateaued from ~4000 at rows up ~2.5, down ~1.7,
   rough ~2.8 (5000 read), above the v0 fine-tune from 17300 at its 19,800 read (up 1.6, down 1.5,
-  falling); flat-ground tracking has been level since ~2500 `[MEAS]`.
+  falling); flat-ground tracking and yaw level since ~1500–2500 `[MEAS]`. Stopped at 5500 by Sky for
+  playback (`model_5500`).
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -69,7 +70,7 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Claude | **All-terrain v2 from scratch** (`b2w_allterrain_scratch_physx_v2`, Sky's go 2026-12-07): v1 with the upright gate off the penalties. Claude checks the robots stand and drive early, then reads TensorBoard every 1000 iterations and alerts Sky if the tilt persists. The fine-tune `b2w_allterrain_v1_physx` (from 17300) stays the fallback. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 8 | Sky | **Play back All-terrain v2 `model_5500`** (`b2w_allterrain_scratch_physx_v2`, stopped at 5500 by Sky 2026-12-07, plateaued): `uv run rf play b2w_allterrain_scratch_physx_v2 --checkpoint 5500` (training grid), add `--terrain stairs_tall --difficulty 0.3` (≈0.19 m riser, where it plateaued) or `0.5` (≈0.25 m). Resume if needed. The fine-tune `b2w_allterrain_v1_physx` (from 17300) stays the fallback. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
 
 ## Status board
@@ -241,6 +242,7 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 ## Done log
 
 - **2026-12-06** Sideways wheel drag priced at all times and sideways stepping paid (All-terrain v1); 17300 drags 0.97/s worth `[MEAS]`.
+- **2026-12-07** All-terrain v2 scratch run stopped at 5500 (Sky): upright, driving, stairs to row ~2.5, plateaued.
 - **2026-12-07** All-terrain v2 built (upright gate off the penalties); v1 scratch run folder to the Recycle Bin.
 - **2026-12-07** Scratch run cause found: random-orientation spawns + the hard upright gate on the movement penalties.
 - **2026-12-07** Scratch all-terrain run stopped at ~6,200 (Sky): stuck from ~1000.
