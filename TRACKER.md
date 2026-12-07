@@ -48,8 +48,8 @@ description pipeline (P1) has started.
   right themselves only to just under the hard upright gate on the movement penalties (−g_z 0.70) and stay
   tilted ~50° `[MEAS, probe]`. v2 takes the gate off the penalties
   (Sky: pays and latches keep it) and trains from scratch as `b2w_allterrain_scratch_physx_v2`:
-  by 1000 it stands upright (`upward` 10.8/s), drives (speed ratio flat 0.53) and is off row 0 on flat;
-  stairs still on the easy rows `[MEAS]`.
+  by 2000 it stands fully upright (`upward` 11.7/s), drives (speed ratio flat 0.62) and is at row 5.7 on
+  flat, but the stair rows have not moved since 500 (up 0.40, down 0.06) `[MEAS]`.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
