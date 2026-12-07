@@ -288,6 +288,27 @@ def describe(gen_cfg) -> list[str]:
     return out
 
 
+def flight(sub_cfg, tile: float = TILE_M) -> tuple[float, float, int]:
+    """One Isaac Lab stairs pyramid (up or down) seen from its centre: ``(inner, tread, risers)``. ``inner`` is
+    the distance from the tile centre (along x or y; the rings are square, so Chebyshev distance) of the first
+    riser edge, at the platform; the edges follow every ``tread`` m, the last one, edge ``risers`` - 1, at the
+    tile border. Mirrors mesh_terrains.pyramid_stairs_terrain (and the inverted one)."""
+    steps = int((tile - 2 * sub_cfg.border_width - sub_cfg.platform_width) // (2 * sub_cfg.step_width) + 1)
+    inner = (tile - 2 * sub_cfg.border_width) / 2 - steps * sub_cfg.step_width
+    return inner, float(sub_cfg.step_width), steps + 1
+
+
+def climb_grid(risers: list[float]):
+    """Measurement grid for ``rf climb``: one row per riser height (exact, not drawn), each row one stairs-up
+    tile (a pit: climb out) and one stairs-down tile (a pyramid: descend), the tall-stairs geometry
+    (STANDARD_TREAD_M treads, PLATFORM_M platform, 1 m border)."""
+    lo, hi = TALL_RISER_M
+    cfg = _generator({"stairs_up": 0.5, "stairs_down": 0.5}, len(risers), 2, (0.0, 1.0), TALL_RISER_M,
+                     STANDARD_TREAD_M)
+    cfg.row_difficulties = tuple((h - lo) / (hi - lo) for h in risers)
+    return cfg
+
+
 def grid_for(num_envs: int, minimum: int = 5) -> tuple[int, int]:
     """Playback grid: at least minimum x minimum tiles, and at least one tile per robot."""
     n = max(minimum, math.ceil(math.sqrt(max(1, num_envs))))

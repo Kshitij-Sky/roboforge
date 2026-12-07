@@ -8,6 +8,8 @@
     uv run rf runs [experiment]                every run: status, progress, metrics, latest eval
     uv run rf play <run> [--checkpoint N] [--physics P]   watch + drive it in Newton's viewer window
     uv run rf eval <run> [--axis forward|lateral|yaw] [--checkpoint N] [--physics P] [--speeds ...]
+    uv run rf climb <run> [--checkpoint N] [--physics P] [--risers 0.10 0.13 ...] [--speed 0.5]
+                                               up and down whole flights, per riser height: success, falls
     uv run rf compare <run> <run> ...
     uv run rf terrain <experiment> [--envs 64]  its training terrain in Newton's viewer, robots standing
     uv run rf adopt <run_dir> --experiment <name>   register a run trained without rf
@@ -250,6 +252,20 @@ def cmd_eval(a) -> int:
     return eval_main(argv)
 
 
+def cmd_climb(a) -> int:
+    from .climb_measure import main as climb_main
+
+    argv = [a.run, "--checkpoint", a.checkpoint, "--speed", str(a.speed), "--envs-per", str(a.envs_per),
+            "--seconds", str(a.seconds)]
+    if a.physics:
+        argv += ["--physics", a.physics]
+    if a.risers:
+        argv += ["--risers", *map(str, a.risers)]
+    if a.friction is not None:
+        argv += ["--friction", str(a.friction)]
+    return climb_main(argv)
+
+
 def cmd_compare(a) -> int:
     rs = [R.find_run(k) for k in a.runs]
     rows = [("run", [r.id for r in rs]), ("experiment", [r.experiment for r in rs]),
@@ -418,6 +434,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seconds", type=float, default=10.0); p.add_argument("--set", nargs="*", default=[])
     p.add_argument("--friction", type=float, help="every contact at this friction (default: the task's 0.3-1.0)")
     p.set_defaults(fn=cmd_eval)
+    p = sub.add_parser("climb", help="up and down whole flights, one riser height per row: success, falls, time")
+    p.add_argument("run"); p.add_argument("--checkpoint", default="latest"); p.add_argument("--physics")
+    p.add_argument("--risers", type=float, nargs="+", help="riser heights, m (default 0.10-0.40 in 0.03 steps)")
+    p.add_argument("--speed", type=float, default=0.5, help="forward command, m/s")
+    p.add_argument("--envs-per", type=int, default=32, help="robots per riser height and direction")
+    p.add_argument("--seconds", type=float, default=20.0)
+    p.add_argument("--friction", type=float, help="every contact at this friction (default: the task's 0.3-1.0)")
+    p.set_defaults(fn=cmd_climb)
     p = sub.add_parser("compare"); p.add_argument("runs", nargs="+"); p.set_defaults(fn=cmd_compare)
     p = sub.add_parser("terrain", help="an experiment's training terrain in Newton's viewer, robots standing still")
     p.add_argument("experiment"); p.add_argument("--envs", type=int, default=64); p.add_argument("--physics")

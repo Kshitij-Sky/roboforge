@@ -91,7 +91,10 @@ class AlternatingTerrainGenerator(TerrainGenerator):
         for col in range(self.cfg.num_cols):
             for row in range(self.cfg.num_rows):
                 name = layout[row][col]
-                difficulty = lower + (upper - lower) * (row + self.np_rng.uniform()) / self.cfg.num_rows
+                if self.cfg.row_difficulties is not None:  # exact, one per row (rf climb)
+                    difficulty = self.cfg.row_difficulties[row]
+                else:
+                    difficulty = lower + (upper - lower) * (row + self.np_rng.uniform()) / self.cfg.num_rows
                 tile = self._tile_cfg(cfgs[name])
                 mesh, origin = self._get_terrain_mesh(difficulty, tile)
                 self._add_sub_terrain(mesh, origin, row, col, tile)
@@ -104,6 +107,8 @@ class AlternatingTerrainGeneratorCfg(TerrainGeneratorCfg):
     """Two sub-terrain names laid out as a checkerboard within their shared columns (curriculum mode)."""
     step_width_range: tuple[float, float] | None = None
     """Tread depth drawn uniformly per stairs tile, in m (None: each sub-terrain's own ``step_width``)."""
+    row_difficulties: tuple[float, ...] | None = None
+    """One exact difficulty per row instead of a random draw within the row's band (measurement grids)."""
     scatter: tuple[str, int] | None = None
     """(name, k): that sub-terrain on every k-th tile, where (col + 2 row) % k == 0, the rest by columns
     (curriculum mode). Its proportion must be 1/k. For k >= 4 no two of its tiles touch, corners included."""
