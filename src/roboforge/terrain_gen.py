@@ -9,6 +9,9 @@ tile by tile, by the parity of (row + col): a checkerboard in both directions. E
 It also draws each stairs tile's tread depth from ``step_width_range`` (Isaac Lab's stairs take
 one fixed ``step_width``), so treads differ tile to tile as risers already do.
 
+``RoughGradedTerrainCfg``: Isaac Lab's random-uniform rough field with its top height set by the tile's
+difficulty (Isaac Lab's own ignores difficulty); the numbers are in ``roboforge.terrains``.
+
 Imported by Isaac Lab through ``class_type`` (a string), so ``roboforge.terrains`` itself stays
 free of Isaac Lab imports until a terrain is actually built.
 """
@@ -17,10 +20,27 @@ from __future__ import annotations
 
 import copy
 
-from isaaclab.terrains import TerrainGenerator, TerrainGeneratorCfg
+from isaaclab.terrains import HfRandomUniformTerrainCfg, TerrainGenerator, TerrainGeneratorCfg
+from isaaclab.terrains.height_field.hf_terrains import random_uniform_terrain
 from isaaclab.utils import configclass
 
-from roboforge.terrains import tile_layout
+from roboforge.terrains import rough_top_m, tile_layout
+
+
+def rough_graded_terrain(difficulty: float, cfg: RoughGradedTerrainCfg):
+    """Isaac Lab's random-uniform height field (heights ``noise_range[0]`` up to the top, ``noise_step``
+    apart), with the top at ``rough_top_m(top_range, ...)`` for this difficulty."""
+    tile = copy.deepcopy(cfg)
+    floor = cfg.noise_range[0]
+    tile.noise_range = (floor, rough_top_m(cfg.top_range, floor, cfg.noise_step, difficulty))
+    return random_uniform_terrain(difficulty, tile)
+
+
+@configclass
+class RoughGradedTerrainCfg(HfRandomUniformTerrainCfg):
+    function = rough_graded_terrain
+    top_range: tuple[float, float] = (0.04, 0.24)
+    """Top height of the field at difficulty 0 and 1, in m (``noise_range[1]`` is not used)."""
 
 
 class AlternatingTerrainGenerator(TerrainGenerator):

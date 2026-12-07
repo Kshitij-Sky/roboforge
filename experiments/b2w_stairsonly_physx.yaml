@@ -1,0 +1,12 @@
+# Stairs only from scratch, PhysX (Sky 2026-12-07), the other half of the split. The tall stairs grid (stairs
+# up and down as a checkerboard, risers 0.10-0.40 m by curriculum row, one riser height per staircase, 0.30 m
+# treads), where the climb run's model_15300 learned to climb. Rewards: the climb run's (robot_lab's plus the
+# diagonal climb terms) with All-terrain v2's climb settings: progress along the intended heading, descent
+# paid like climbing, pay capped at the commanded speed, penalty gate off. No movement terms.
+description: B2-W stairs only from scratch (tall stairs, climb terms, v2 climb settings), PhysX
+task: RoboForge-Velocity-StairsOnly-B2W-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

@@ -34,6 +34,10 @@ is lifted, the wheel beside it and the one behind or ahead of it stay down), and
 wheel up past 0.3 s. Every payout is
 gated on new ground along the command, so pumping a leg pays nothing.
 
+Split (Sky 2026-12-07): the all-terrain v2 scratch run stood, drove and turned but never climbed, so one
+task per skill. Flat + rough: v2's movement half on 20% flat and 80% graded rough (the rough field's top
+height rises with the row). Stairs only: the Climb task on the tall stairs grid with v2's climb settings.
+
 Contact friction is robot_lab's 0.3-1.0 per body on Newton too (terrains.robot_lab_friction,
 benchmarks B4); stair treads are drawn per tile, 0.20-0.40 m (terrains.STEP_WIDTH_M).
 
@@ -245,6 +249,56 @@ class B2WAllTerrainV2EnvCfg(B2WAllTerrainV1EnvCfg):
     robot is never paid. Nothing else changes."""
 
     penalty_upright_gate: bool = False  # read by stair_climb.ClimbState
+
+
+# Split tasks (Sky 2026-12-07). Playback of the v2 scratch run: neither model_4000 nor model_5500 climbs, and
+# 5500 drags a rear leg turning (Sky). One task for flat + rough, one for stairs only.
+FLAT_ROUGH_DROPPED = ("stair_climb", "stair_lift", "stair_reverse", "stair_descend")  # no stairs to pay for
+
+
+@configclass
+class B2WFlatRoughEnvCfg(B2WAllTerrainV2EnvCfg):
+    """Flat + rough (Sky 2026-12-07): 20% flat, 80% rough, the rough as rough as possible (terrains
+    "flat_rough": the rough field's top height rises 0.04 -> 0.24 m with the curriculum row, terrains.ROUGH_TOP_M).
+
+    All-terrain v2's movement half, unchanged: its commands (20% turn in place, 15% standing, heading
+    control, yaw +-1 rad/s), the movement and side terms, hold settle, behaviour log and the penalty gate
+    off. The climb and descent pays are removed (FLAT_ROUGH_DROPPED). The `climb` log term stays: it gives
+    the curriculum row per tile type (Curriculum/climb/level_rough_graded = how rough).
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.scene.terrain.terrain_generator = terrains.training_generator("flat_rough")
+        for name in FLAT_ROUGH_DROPPED:  # robot_lab's pruning has run; Isaac Lab's managers skip None terms
+            setattr(self.rewards, name, None)
+
+
+@configclass
+class B2WStairsOnlyEnvCfg(B2WStairsClimbEnvCfg):
+    """Stairs only (Sky 2026-12-07): the Climb task, where model_15300 learned to climb (terrains
+    "stairs_tall": stairs up and down as a checkerboard, risers 0.10-0.40 m by curriculum row, one riser
+    height per staircase, 0.30 m treads; robot_lab's rewards, commands and posture penalty; the diagonal
+    climb terms), with All-terrain v2's climb settings:
+      * progress along the intended heading, and descending paid like climbing: model_15300 turned round
+        on down tiles and climbed back up (Sky's playback);
+      * climb and descent pay capped at the commanded speed: no reward for rushing;
+      * the penalty gate off: a scratch run rights itself only to just under the gate [MEAS, probe_gate].
+    No movement terms: their posture, hold and wheel-yaw rules work against climbing. The behaviour log is
+    added for the per-tile speed ratio and base height.
+    """
+
+    climb_intended_heading: bool = True  # read by stair_climb.ClimbState
+    climb_speed_cap: bool = True  # read by stair_climb.ClimbState
+    penalty_upright_gate: bool = False  # read by stair_climb.ClimbState
+
+    def __post_init__(self):
+        super().__post_init__()
+        from isaaclab.managers import CurriculumTermCfg as CurrTerm
+        from isaaclab.managers import RewardTermCfg as RewTerm
+
+        self.rewards.stair_descend = RewTerm(func=stair_climb.stair_descend, weight=ALL_DESCEND_WEIGHT)
+        self.curriculum.behaviour = CurrTerm(func=movement.behaviour_log)
 
 
 @configclass

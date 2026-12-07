@@ -32,7 +32,7 @@ import dataclasses
 import math
 
 PRESETS = ("flat", "rough", "slope_up", "slope_down", "stairs", "stairs_up", "stairs_down", "boxes", "mixed",
-           "stairs_tall", "stairs_tall_up", "stairs_tall_down")
+           "stairs_tall", "stairs_tall_up", "stairs_tall_down", "rough_graded")
 
 TILE_M = 8.0                  # [CFG] Isaac Lab ROUGH_TERRAINS_CFG tile size
 STEP_HEIGHT_M = (0.05, 0.25)  # [CFG] riser height across difficulty 0 -> 1 (robot_lab: 0.05-0.23)
@@ -51,11 +51,31 @@ PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 TALL_RISER_M = (0.10, 0.40)   # [CFG] Sky 2026-12-05 (top), floor lowered from 0.20 the same day
 STANDARD_TREAD_M = 0.30       # [CFG] robot_lab / Isaac Lab; code minimums 0.254 m IRC, 0.279 m IBC [3P]
 
+# Graded rough (Sky 2026-12-07: flat + rough, the rough as rough as possible). Isaac Lab's random-uniform
+# field ignores difficulty (hf_terrains.random_uniform_terrain), so the "rough" tiles are the same
+# 0.02-0.10 m field on every row and their curriculum row says nothing about roughness. "rough_graded"
+# (terrain_gen.RoughGradedTerrainCfg) is the same field with its top height rising with difficulty: heights
+# drawn from ROUGH_FLOOR_M to the top in ROUGH_STEP_M steps every 0.1 m, the top 0.04 m at difficulty 0 and
+# 0.24 m at 1, one step per row. The "rough" field (top 0.10 m) is row 3. Top row about twice the wheel
+# radius (0.113 m [URDF]), past what wheels can roll over, so the curriculum finds the limit [EST].
+ROUGH_FLOOR_M = 0.02          # [CFG] Isaac Lab / robot_lab rough field
+ROUGH_STEP_M = 0.02           # [CFG] Isaac Lab / robot_lab rough field
+ROUGH_TOP_M = (0.04, 0.24)    # [EST] top height across difficulty 0 -> 1, see above
+
+
+def rough_top_m(top_range: tuple[float, float], floor: float, step: float, difficulty: float) -> float:
+    """Graded rough: the field's top height at ``difficulty``, on the ``step`` grid above ``floor`` and at
+    least one step above it (so the field is never flat)."""
+    top = top_range[0] + min(max(difficulty, 0.0), 1.0) * (top_range[1] - top_range[0])
+    return floor + step * max(1, round((top - floor) / step))
+
 
 def _recipes(riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[float, float] = STEP_WIDTH_M) -> dict:
     """name -> factory for one sub-terrain cfg (proportion set later). ``riser``: stair height range over
     difficulty 0 -> 1; ``tread``: one depth, or a range the generator draws from per tile."""
     from isaaclab import terrains as tg
+
+    from roboforge.terrain_gen import RoughGradedTerrainCfg
 
     width = sum(tread) / 2 if isinstance(tread, tuple) else float(tread)  # a range is redrawn per tile
     stairs = dict(step_height_range=tuple(riser), step_width=width, platform_width=PLATFORM_M,
@@ -71,6 +91,9 @@ def _recipes(riser: tuple[float, float] = STEP_HEIGHT_M, tread: float | tuple[fl
         "stairs_up": lambda: tg.MeshInvertedPyramidStairsTerrainCfg(proportion=1.0, **stairs),
         "boxes": lambda: tg.MeshRandomGridTerrainCfg(proportion=1.0, grid_width=0.45, grid_height_range=(0.05, 0.20),
                                                      platform_width=PLATFORM_M),
+        "rough_graded": lambda: RoughGradedTerrainCfg(proportion=1.0, noise_range=(ROUGH_FLOOR_M, ROUGH_TOP_M[1]),
+                                                      noise_step=ROUGH_STEP_M, border_width=0.25,
+                                                      top_range=ROUGH_TOP_M),
     }
 
 
@@ -82,6 +105,7 @@ _MIXES = {
     "stairs_up": {"stairs_up": 1.0},
     "stairs_down": {"stairs_down": 1.0},
     "boxes": {"boxes": 1.0},
+    "rough_graded": {"rough_graded": 1.0},
     "stairs": {"stairs_up": 0.5, "stairs_down": 0.5},
     "mixed": {k: 1.0 / 6 for k in ("rough", "slope_up", "slope_down", "stairs_up", "stairs_down", "boxes")},
     "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
@@ -104,12 +128,16 @@ TRAINING_MIXES = {
     # rough, stairs up and stairs down (the stairs share columns as a checkerboard), tall risers as in
     # stairs_tall, where model_15300 learned to climb.
     "all_terrain": {"flat": 0.25, "rough": 0.25, "stairs_up": 0.25, "stairs_down": 0.25},
+    # Sky 2026-12-07: flat + rough, the rough as rough as possible, only 20% flat. The rough is graded by
+    # curriculum row (ROUGH_TOP_M), not the fixed field of "move" and "all_terrain".
+    "flat_rough": {"flat": 0.2, "rough_graded": 0.8},
 }
 TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
     "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
     "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
     "move": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
     "all_terrain": (TALL_RISER_M, STANDARD_TREAD_M),
+    "flat_rough": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
 }
 
 
@@ -214,6 +242,16 @@ def describe(gen_cfg) -> list[str]:
             b = lo + (hi - lo) * (d0 + (d1 - d0) * (r + 1) / rows)
             flight = f", flight {n * a:.2f}-{n * b:.2f} m tall" if n else ""
             out.append(f"  row {r}: risers {a:.3f}-{b:.3f} m{flight}")
+    graded = [s for s in gen_cfg.sub_terrains.values() if hasattr(s, "top_range")]
+    if graded:
+        g = graded[0]
+        d0, d1 = gen_cfg.difficulty_range
+        floor, step = g.noise_range[0], g.noise_step
+        out.append(f"rough_graded: heights from {floor:.2f} m to a top that rises with the row, {step:.2f} m steps")
+        for r in range(rows):
+            a = rough_top_m(g.top_range, floor, step, d0 + (d1 - d0) * r / rows)
+            b = rough_top_m(g.top_range, floor, step, d0 + (d1 - d0) * (r + 1) / rows)
+            out.append(f"  row {r}: rough top {a:.2f}-{b:.2f} m")
     return out
 
 
