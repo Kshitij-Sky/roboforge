@@ -237,6 +237,17 @@ class B2WAllTerrainV1EnvCfg(B2WAllTerrainEnvCfg):
 
 
 @configclass
+class B2WAllTerrainV2EnvCfg(B2WAllTerrainV1EnvCfg):
+    """v1 with the upright gate taken off the penalties (Sky 2026-12-07). Robots spawn at random
+    orientations (robot_lab's B2-W reset); v1 from scratch righted itself only to just under -g_z 0.70,
+    where every movement and climb penalty switched off, and stayed tilted ~50 deg [MEAS, probe_gate].
+    The pays (climb, lift, descend, side and yaw steps) and the latch logic keep the gate, so a tumbling
+    robot is never paid. Nothing else changes."""
+
+    penalty_upright_gate: bool = False  # read by stair_climb.ClimbState
+
+
+@configclass
 class B2WStairsPerceptiveEnvCfg(B2WStairsEnvCfg):
     def __post_init__(self):
         super().__post_init__()

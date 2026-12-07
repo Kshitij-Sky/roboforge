@@ -36,6 +36,12 @@ Terms (zero off the stairs tiles; joint_pos_penalty is robot_lab's there):
   stair_reverse   - base speed against the commanded direction, m/s
   stair_descend   + metres a wheel's support height fell below its anchor (new lows only), same cap
                   (All-terrain task only, Sky 2026-12-06: model_15300 would not descend; nothing paid it)
+  Penalty gate (env cfg penalty_upright_gate, default on; off in All-terrain v2, Sky 2026-12-07): the
+                  penalties (stair_diagonal, stair_air_time, stair_reverse) apply only while upright
+                  (-g_z > UPRIGHT_GZ) when on, at any tilt when off. The pays and the latch logic keep the
+                  upright gate either way, so a tumbling robot is never paid. Why: robots spawn at random
+                  orientations, and the scratch v1 policy righted itself only to just under the gate,
+                  where the penalties were off [MEAS, experiments tracker].
   Speed cap (env cfg climb_speed_cap, All-terrain v1, Sky 2026-12-06): stair_climb and stair_descend x
                   speed_cap(), 1 up to the commanded speed and command / speed along it above, so the pay per
                   second stops growing past the command: no reward for rushing up or throwing itself down
@@ -226,6 +232,12 @@ def intended_heading(psi_ref: torch.Tensor, *, heading: torch.Tensor, target: to
     return psi, torch.where(use_target, target, psi)
 
 
+def penalty_on(upright: torch.Tensor, gated: bool) -> torch.Tensor:
+    """(N,) bool: where the penalties apply. Upright robots only when gated, every robot when not
+    (penalty gate, module docstring)."""
+    return upright if gated else torch.ones_like(upright)
+
+
 def speed_cap(v_along: torch.Tensor, v_cmd: torch.Tensor) -> torch.Tensor:
     """(N,) scale on climb / descent pay: 1 up to the commanded speed, v_cmd / v_along above it."""
     return (v_cmd / v_along.clamp(min=1e-6)).clamp(max=1.0)
@@ -310,12 +322,15 @@ class ClimbState:
         self.on_stairs = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.upright = torch.zeros(n, dtype=torch.bool, device=env.device)
         self.moving = torch.zeros(n, dtype=torch.bool, device=env.device)
+        self.pen_on = torch.ones(n, dtype=torch.bool, device=env.device)  # penalties apply (penalty gate)
+        self.pen_moving = torch.zeros(n, dtype=torch.bool, device=env.device)  # stair_reverse applies
         self.fresh = torch.ones(n, dtype=torch.bool, device=env.device)
         self.cmd_dir_b = torch.zeros(n, 2, device=env.device)
         self.dir_w = torch.zeros(n, 2, device=env.device)  # commanded direction, world xy
         self.log_acc = torch.zeros(len(self.types), len(LOG_COLS), device=env.device)
         self.intended = bool(getattr(env.cfg, "climb_intended_heading", False))  # see the module docstring
         self.speed_capped = bool(getattr(env.cfg, "climb_speed_cap", False))  # see the module docstring
+        self.penalty_gate = bool(getattr(env.cfg, "penalty_upright_gate", True))  # see the module docstring
         self.pay_scale = torch.ones(n, device=env.device)
         self.psi_ref = torch.zeros(n, device=env.device)
         self.psi_intended = torch.zeros(n, device=env.device)
@@ -381,6 +396,8 @@ class ClimbState:
         self.on_stairs, cap = self._tiles(xy)
         self.upright = -_t(robot.data.projected_gravity_b)[:, 2] > UPRIGHT_GZ
         self.moving = self.on_stairs & (speed > CMD_MIN) & self.upright
+        self.pen_on = penalty_on(self.upright, self.penalty_gate)
+        self.pen_moving = self.on_stairs & (speed > CMD_MIN) & self.pen_on
 
         f = _t(sensor.data.net_normal_forces_w)[:, self.sensor_ids]  # (N, W, 3) on the wheel
         self.out = climb_step(
@@ -418,12 +435,12 @@ def stair_lift(env) -> torch.Tensor:
 
 def stair_diagonal(env) -> torch.Tensor:
     st = state(env)
-    return diagonal_violations(st.out.lifted) * (st.on_stairs & st.upright & ~st.fresh).float()
+    return diagonal_violations(st.out.lifted) * (st.on_stairs & st.pen_on & ~st.fresh).float()
 
 
 def stair_air_time(env) -> torch.Tensor:
     st = state(env)
-    return st.out.air_excess.sum(dim=1) * (st.on_stairs & st.upright & ~st.fresh).float()
+    return st.out.air_excess.sum(dim=1) * (st.on_stairs & st.pen_on & ~st.fresh).float()
 
 
 def stair_descend(env) -> torch.Tensor:
@@ -435,9 +452,9 @@ def stair_reverse(env) -> torch.Tensor:
     st = state(env)
     if st.intended:  # against the intended direction, world frame: driving off facing away costs too
         v = _t(env.scene["robot"].data.root_lin_vel_w)[:, :2]
-        return (-(v * st.dir_w).sum(dim=1)).clamp(min=0.0) * st.moving.float()
+        return (-(v * st.dir_w).sum(dim=1)).clamp(min=0.0) * st.pen_moving.float()
     v = _t(env.scene["robot"].data.root_lin_vel_b)[:, :2]
-    return (-(v * st.cmd_dir_b).sum(dim=1)).clamp(min=0.0) * st.moving.float()
+    return (-(v * st.cmd_dir_b).sum(dim=1)).clamp(min=0.0) * st.pen_moving.float()
 
 
 def joint_pos_penalty_climb(env, command_name: str, asset_cfg, stand_still_scale: float,

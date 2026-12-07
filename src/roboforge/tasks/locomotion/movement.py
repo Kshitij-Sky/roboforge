@@ -36,6 +36,9 @@ Terms:
                      (stair_climb.speed_cap). Equal weight to side_drag: lift-and-drag-back breaks even
   diagonal, air_time  stair_climb's two terms without its stairs-tile gate: non-diagonal lifted
                       pairs; wheel air time beyond 0.3 s
+  Penalty gate: move_hold, move_hold_effort, yaw_wheel_spread, yaw_scrub, side_drag, diagonal and
+                      air_time apply only while upright unless the env cfg turns penalty_upright_gate off
+                      (All-terrain v2: at any tilt; see stair_climb). yaw_step and side_step keep the gate.
   joint_pos_penalty   robot_lab's posture penalty with lifted or blocked legs left out and the hip
                       (splay) joints left out while yaw is commanded; weight POSE_WEIGHT
 
@@ -259,6 +262,7 @@ class MoveState:
         self.holding = torch.zeros(n, dtype=torch.bool, device=dev)
         self.yawing = torch.zeros(n, dtype=torch.bool, device=dev)
         self.upright = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.pen_on = torch.ones(n, dtype=torch.bool, device=dev)  # penalties apply (stair_climb penalty gate)
         self.rear_hip_j = [names.index(f"{w}_hip_joint") for w in ("RL", "RR")]
         self.beh_acc = None  # (T, len(BEH_COLS)) decayed sums, made on the first advance (tile types known)
 
@@ -273,6 +277,7 @@ class MoveState:
         self.holding = (torch.linalg.norm(cmd[:, :2], dim=1) < CMD_MIN) & (cmd[:, 2].abs() < CMD_MIN)
         self.yawing = cmd[:, 2].abs() > YAW_CMD_MIN
         self.upright = cl.upright
+        self.pen_on = cl.pen_on
 
         root_q = _t(robot.data.root_quat_w)
         root_p = _t(robot.data.root_pos_w)
@@ -360,27 +365,27 @@ def state(env) -> MoveState:
 
 def move_hold(env) -> torch.Tensor:
     st = state(env)
-    return st.drift * st.upright.float()
+    return st.drift * st.pen_on.float()
 
 
 def move_hold_effort(env) -> torch.Tensor:
     st = state(env)
-    return st.effort * (st.holding & st.upright).float()
+    return st.effort * (st.holding & st.pen_on).float()
 
 
 def yaw_wheel_spread(env) -> torch.Tensor:
     st = state(env)
-    return st.spread * (st.yawing & st.upright).float()
+    return st.spread * (st.yawing & st.pen_on).float()
 
 
 def yaw_scrub(env) -> torch.Tensor:
     st = state(env)
-    return st.scrub * (st.yawing & st.upright).float()
+    return st.scrub * (st.yawing & st.pen_on).float()
 
 
 def side_drag(env) -> torch.Tensor:
     st = state(env)
-    return st.scrub * (~st.yawing & st.upright).float()
+    return st.scrub * (~st.yawing & st.pen_on).float()
 
 
 def side_step(env) -> torch.Tensor:
@@ -395,12 +400,12 @@ def yaw_step(env) -> torch.Tensor:
 
 def move_diagonal(env) -> torch.Tensor:
     cl = C.state(env)
-    return C.diagonal_violations(cl.out.lifted) * (cl.upright & ~cl.fresh).float()
+    return C.diagonal_violations(cl.out.lifted) * (cl.pen_on & ~cl.fresh).float()
 
 
 def move_air_time(env) -> torch.Tensor:
     cl = C.state(env)
-    return cl.out.air_excess.sum(dim=1) * (cl.upright & ~cl.fresh).float()
+    return cl.out.air_excess.sum(dim=1) * (cl.pen_on & ~cl.fresh).float()
 
 
 def joint_pos_penalty_move(env, command_name: str, asset_cfg, stand_still_scale: float,

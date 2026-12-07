@@ -152,3 +152,65 @@ def test_scratch_experiment_is_v1_from_nothing():
     exp, ft = runs.load_experiment("b2w_allterrain_scratch_physx"), runs.load_experiment("b2w_allterrain_v1_physx")
     assert exp.task == ft.task and not exp.init_from
     assert (exp.physics, exp.num_envs, exp.seed) == (ft.physics, ft.num_envs, ft.seed)
+
+
+def test_v2_is_v1_with_the_upright_gate_off_the_penalties():
+    pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge.tasks.locomotion import stairs as S
+
+    v1, v2 = S.B2WAllTerrainV1EnvCfg(), S.B2WAllTerrainV2EnvCfg()
+    assert not v2.penalty_upright_gate and getattr(v1, "penalty_upright_gate", True)
+    terms = lambda cfg: {k: (v.func, v.weight) for k, v in vars(cfg.rewards).items() if v is not None}  # noqa: E731
+    assert terms(v1) == terms(v2)
+    assert v1.commands.base_velocity == v2.commands.base_velocity
+    assert v1.scene.terrain.terrain_generator == v2.scene.terrain.terrain_generator
+
+
+def test_scratch_v2_experiment_is_the_scratch_run_on_v2():
+    from roboforge import runs
+
+    v1, v2 = runs.load_experiment("b2w_allterrain_scratch_physx"), runs.load_experiment("b2w_allterrain_scratch_physx_v2")
+    assert v2.task == "RoboForge-Velocity-AllTerrain-B2W-v2" and not v2.init_from
+    assert (v2.physics, v2.num_envs, v2.seed, v2.max_iterations) == (v1.physics, v1.num_envs, v1.seed, v1.max_iterations)
+
+
+def test_penalty_gate_applies_penalties_to_upright_robots_only_when_on():
+    from roboforge.tasks.locomotion import stair_climb as C
+
+    up = torch.tensor([True, False])
+    assert C.penalty_on(up, True).tolist() == [True, False]
+    assert C.penalty_on(up, False).tolist() == [True, True]
+
+
+def _gate_env(upright, pen_on):
+    from types import SimpleNamespace as NS
+
+    n = len(upright)
+    up, pen = torch.tensor(upright), torch.tensor(pen_on)
+    lifted = torch.tensor([[True, True, False, False]] * n)  # FL + FR: a non-diagonal pair
+    out = NS(lifted=lifted, air_excess=torch.full((n, 4), 0.5))
+    cl = NS(step=7, out=out, upright=up, pen_on=pen, fresh=torch.zeros(n, dtype=torch.bool),
+            on_stairs=torch.ones(n, dtype=torch.bool), pen_moving=pen.clone(), intended=False,
+            cmd_dir_b=torch.tensor([[1.0, 0.0]] * n))
+    ones = torch.ones(n)
+    st = NS(step=7, drift=ones, effort=ones, spread=ones, scrub=ones, upright=up, pen_on=pen,
+            holding=torch.ones(n, dtype=torch.bool), yawing=torch.tensor([True, False] * (n // 2)),
+            side_pay=torch.ones(n, 4), side_cap=ones, step_pay=torch.ones(n, 4))
+    robot = NS(data=NS(root_lin_vel_b=torch.tensor([[-1.0, 0.0, 0.0]] * n)))
+    return NS(common_step_counter=7, step_dt=0.02, _roboforge_move=st, _roboforge_climb=cl, scene={"robot": robot})
+
+
+def test_tilted_robot_pays_the_penalties_but_is_never_paid_when_the_gate_is_off():
+    from roboforge.tasks.locomotion import stair_climb as C
+
+    env = _gate_env(upright=[False, False], pen_on=[True, True])  # tilted, gate off
+    for f in (M.move_hold, M.move_hold_effort, M.move_diagonal, M.move_air_time, C.stair_diagonal, C.stair_air_time,
+              C.stair_reverse):
+        assert (f(env) > 0).all(), f.__name__
+    assert M.yaw_wheel_spread(env)[0] > 0 and M.yaw_scrub(env)[0] > 0 and M.side_drag(env)[1] > 0
+    for f in (M.side_step, M.yaw_step):
+        assert (f(env) == 0).all(), f.__name__
+    gated = _gate_env(upright=[False, False], pen_on=[False, False])  # tilted, gate on (v1)
+    for f in (M.move_hold, M.move_hold_effort, M.yaw_wheel_spread, M.yaw_scrub, M.side_drag, M.move_diagonal,
+              M.move_air_time, C.stair_diagonal, C.stair_air_time, C.stair_reverse):
+        assert (f(gated) == 0).all(), f.__name__

@@ -1,0 +1,15 @@
+# All-terrain from scratch, v2, PhysX (Sky 2026-12-07). b2w_allterrain_scratch_physx again with ONE change:
+# the upright gate is off the penalties (task RoboForge-Velocity-AllTerrain-B2W-v2, env cfg
+# penalty_upright_gate False). Robots spawn at random orientations (robot_lab's B2-W reset); the v1 scratch
+# run righted itself only to just under -g_z 0.70, where every movement and climb penalty switched off, and
+# stayed tilted ~50 deg for 6200 iterations without learning to drive [MEAS, probe_gate]. The pays (climb,
+# lift, descend, side and yaw steps) and the latch logic keep the gate. Healthy looks like the earlier
+# from-scratch runs: `upward` ~9.7/s by 200 and ~11.4/s by 450 (climb run) [MEAS], then driving and the
+# curriculum leaving row 0. Compared with model_17300 (Sky's benchmark).
+description: B2-W all-terrain v2 from scratch (v1 with the upright gate off the penalties), PhysX
+task: RoboForge-Velocity-AllTerrain-B2W-v2
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}
