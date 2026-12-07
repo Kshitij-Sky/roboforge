@@ -49,9 +49,9 @@ description pipeline (P1) has started.
   tilted ~50° `[MEAS, probe]`. v2 takes the gate off the penalties
   (Sky: pays and latches keep it) and trains from scratch as `b2w_allterrain_scratch_physx_v2`:
   it stands fully upright (`upward` 11.7/s) and drives (speed ratio flat 0.67, row 5.7 on flat); the stairs,
-  flat from 500 to 2500, broke out at ~2500 and by 4000 are at rows up 2.6, down 1.9, rough 2.8 and
-  still rising (slower), above the v0 fine-tune from 17300 at its 19,800 read (up 1.6, down 1.5, falling);
-  flat-ground tracking has been level since ~2500 `[MEAS]`.
+  flat from 500 to 2500, broke out at ~2500 and plateaued from ~4000 at rows up ~2.5, down ~1.7,
+  rough ~2.8 (5000 read), above the v0 fine-tune from 17300 at its 19,800 read (up 1.6, down 1.5,
+  falling); flat-ground tracking has been level since ~2500 `[MEAS]`.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
