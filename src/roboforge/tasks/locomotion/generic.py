@@ -1,8 +1,9 @@
-"""Generic wheeled-quadruped velocity tasks for any robot package: RoboForge-Velocity-{Flat,Rough}-<robot>-v0.
+"""Generic wheeled-quadruped velocity tasks for any robot package: RoboForge-Velocity-{Flat,Rough,Moves}-<robot>-v0.
 
 robot_lab's B2-W task (rewards, observations, terrain, curriculum) with the robot swapped for
 our package: ``robot_cfg.articulation_cfg(robot)`` and the names from the built URDF
 (``model.build.robot_names``). Reward weights stay robot_lab's; experiments change them.
+Moves = Flat with the six-movement command (moves.py), the first task for a new robot.
 
 Classes are created per package when this module is imported (at environment creation, after
 roboforge.compat), and registered by name from ``__init__`` without importing robot_lab.
@@ -11,21 +12,26 @@ roboforge.compat), and registered by name from ``__init__`` without importing ro
 from __future__ import annotations
 
 from isaaclab.utils import configclass
-
 from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.agents.rsl_rl_ppo_cfg import (
     UnitreeB2WFlatPPORunnerCfg,
     UnitreeB2WRoughPPORunnerCfg,
 )
-from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.flat_env_cfg import UnitreeB2WFlatEnvCfg
-from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.rough_env_cfg import UnitreeB2WRoughEnvCfg
+from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.flat_env_cfg import (
+    UnitreeB2WFlatEnvCfg,
+)
+from robot_lab.tasks.manager_based.locomotion.velocity.config.wheeled.unitree_b2w.rough_env_cfg import (
+    UnitreeB2WRoughEnvCfg,
+)
 
 from roboforge import terrains
 from roboforge.model.build import robot_names
 from roboforge.model.package import list_packages, load_package
 from roboforge.robot_cfg import articulation_cfg
+from roboforge.tasks.locomotion import moves
 
 TERRAINS = {"Flat": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),
-            "Rough": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}
+            "Rough": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),
+            "Moves": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg)}  # + moves.apply
 
 
 def wheeled_packages() -> list[str]:
@@ -60,6 +66,8 @@ def _make(robot: str, terrain: str):
         if len(n.wheel_links) == 4:
             fl, fr, rl, rr = (n.wheel_links[["FR", "FL", "RR", "RL"].index(leg)] for leg in ("FL", "FR", "RL", "RR"))
             self.rewards.feet_gait.params["synced_feet_pair_names"] = ((fl, rr), (fr, rl))
+        if terrain == "Moves":
+            moves.apply(self)
         if type(self).__name__ == env_name:
             self.disable_zero_weight_rewards()
 

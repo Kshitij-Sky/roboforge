@@ -1,0 +1,10 @@
+# B2-W on the same first task as v1 (Sky 2026-12-08): a plane, the six basic movements plus stand
+# (tasks/locomotion/moves.py), through the generic task (robot from robots/unitree_b2w, the same path v1
+# takes). The reference for v1_moves_physx; every setting matches it.
+description: B2-W six basic movements on a plane, from scratch, PhysX (reference for v1)
+task: RoboForge-Velocity-Moves-unitree_b2w-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 3000
+seed: 42
+overrides: {}

@@ -3,6 +3,7 @@
   parametric package -> build/<name>.urdf (Isaac Lab), build/model.xml + model_scene.xml (MuJoCo)
   urdf package       -> build/<name>.urdf: the source URDF with mesh paths made absolute and the
                         sidecar's collision overrides applied. The source itself is never edited.
+  both               -> build/profile.json: geometry, mass, actuator limits, stand (model/profile.py)
 
 The URDF is named after the package because Isaac Lab's converter names its USD output after the
 URDF file. No Isaac Lab import here.
@@ -51,6 +52,9 @@ def build(name_or_pkg) -> list[Path]:
     for path, text in files.items():
         path.write_bytes(text.encode("utf-8"))
         written.append(path)
+    from roboforge.model.profile import write_profile  # reads the URDF just written
+
+    written.append(write_profile(pkg))
     return written
 
 

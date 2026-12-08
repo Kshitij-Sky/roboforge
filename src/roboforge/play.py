@@ -9,6 +9,9 @@ panel gives pause/reset; the "RoboForge" panel adds:
   * forward / lateral / yaw command sliders (every robot gets the same command)
   * a checkpoint picker; "Refresh" picks up checkpoints a still-running training has just saved
   * reset, and a readout of commanded vs actual velocity, falls (tilt > 60 deg) and steps/s
+  * "Motor torque": per motor, live |torque|, mean, RMS, peak, what the policy asked for, the limits and
+    how often the motor clipped (torque_record.py). Saved to <run>/eval/<ckpt>_<physics>_play_torque_<time>.json
+    on "Save torque record" and when the window closes; the table is also printed to the console
 Robots reset upright with no random pushes (--train-conditions restores robot_lab's training
 resets). The run's frozen overrides and joint/body ordering are applied, so the policy sees exactly
 the observations it was trained on, even if experiments or task code changed since.
@@ -17,6 +20,8 @@ the observations it was trained on, even if experiments or task code changed sin
 from __future__ import annotations
 
 import argparse
+import datetime
+import json
 import time
 
 
@@ -96,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
 
     import torch
 
-    from roboforge import terrains
+    from roboforge import terrains, torque_record
     from roboforge.isaac_session import as_torch, session, tilted, validation_conditions
 
     scene_info = {}
@@ -140,8 +145,25 @@ def main(argv: list[str] | None = None) -> int:
         st = {
             "vx": 0.0, "vy": 0.0, "wz": 0.0, "paths": ck_paths(), "ckpt": model.name,
             "pending": {}, "readout": [], "kb": True, "kb_speed": min(1.0, vmax), "kb_yaw": 1.0,
-            "follow": False,
+            "follow": False, "tq_show": True, "tq_lines": [], "tq_saved": "",
         }
+        joint_names = list(robot.joint_names)
+        pkg_name = torque_record.package_of(getattr(u.cfg.scene.robot.spawn, "asset_path", None))
+        rec = torque_record.TorqueRecord(
+            joint_names, torque_record.joint_limits(u.cfg.scene.robot.actuators, joint_names),
+            torque_record.package_continuous(pkg_name, joint_names) if pkg_name else None, device=s.device)
+
+        def save_torque() -> str:
+            stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+            out = run.dir / "eval" / f"{st['ckpt'].removesuffix('.pt')}_{physics}_play_torque_{stamp}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            rows = rec.rows()
+            out.write_text(json.dumps(rec.to_dict(
+                run=run.id, checkpoint=st["ckpt"], physics=physics, task=m["task"], robot_package=pkg_name,
+                terrain=a.terrain, difficulty=a.difficulty, friction=a.friction, envs=a.envs,
+                saved=stamp), indent=2), encoding="utf-8")
+            print("\n".join(["[rf play] motor torque:"] + rec.lines(rows) + [f"[rf play] saved {out}"]))
+            return out.name
 
         def panel(imgui):
             """Runs inside the viewer's UI pass (main thread); heavy work is deferred to the loop."""
@@ -182,63 +204,90 @@ def main(argv: list[str] | None = None) -> int:
                 st["paths"] = ck_paths()
             for line in st["readout"]:
                 imgui.text(line)
+            imgui.separator()
+            _, st["tq_show"] = imgui.checkbox("Motor torque", st["tq_show"])
+            if st["tq_show"]:
+                if imgui.button("Reset torque stats"):
+                    st["pending"]["tq_reset"] = True
+                imgui.same_line()
+                if imgui.button("Save torque record"):
+                    st["pending"]["tq_save"] = True
+                if st["tq_saved"]:
+                    imgui.text(f"saved {st['tq_saved']}")
+                for line in st["tq_lines"]:
+                    imgui.text(line)
 
         viewer.register_ui_callback(panel, position="side")
         print("[rf play] viewer window open — RoboForge panel is in the side bar (close the window or Ctrl+C to stop)")
 
         falls, steps, frames, t_last = 0, 0, 0, time.time()
         was_down = tilted(robot)
-        while True:
-            t0 = time.time()
-            todo, st["pending"] = st["pending"], {}
-            if "checkpoint" in todo:
-                path = st["paths"][todo["checkpoint"]]
-                s.load(path)
-                st["ckpt"] = todo["checkpoint"]
-                print(f"[rf play] loaded {todo['checkpoint']} from {path.parent.name}")
-                if run.owner_of(path).play_args() != src.play_args():
-                    print("[rf play] WARNING: that checkpoint trained with different settings than the "
-                          f"environment on screen; for a faithful replay: rf play {run.id} --checkpoint "
-                          f"{todo['checkpoint'].split('_')[1].split('.')[0]}")
-            if todo.get("reset"):
-                u.reset()
-                obs, falls = s.env.get_observations(), 0
-                was_down = tilted(robot)
-                todo["camera"] = True
-            if todo.get("camera") or st["follow"]:
-                _aim_camera(viz, robot)
-            if st["kb"]:  # held keys set the command; releasing ramps it back to zero
-                key = viewer.is_key_down
-                dt = u.step_dt
-                st["vx"] = _ramp(st["vx"], (key("i") - key("k")) * st["kb_speed"], 2.0 * dt)
-                st["vy"] = _ramp(st["vy"], (key("j") - key("l")) * min(1.0, st["kb_speed"]), 2.0 * dt)
-                st["wz"] = _ramp(st["wz"], (key("u") - key("o")) * st["kb_yaw"], 3.0 * dt)
-            term.vel_command_b[:, 0] = st["vx"]
-            term.vel_command_b[:, 1] = st["vy"]
-            term.vel_command_b[:, 2] = st["wz"]
-            with torch.inference_mode():
-                obs, _, dones, _ = s.env.step(s.policy(obs))
-                s.policy.reset(dones)
-            down = tilted(robot)  # robot_lab never ends an episode on a flip, so measure it directly
-            falls += int((down & ~was_down).sum())
-            was_down = down
-            steps += 1
-            frames += 1
-            if time.time() - t_last > 0.5:
-                v = as_torch(robot.data.root_lin_vel_b).mean(0)
-                w = as_torch(robot.data.root_ang_vel_b).mean(0)
-                fps = frames / (time.time() - t_last)
-                st["readout"] = [
-                    f"forward  cmd {st['vx']:+.2f}  actual {float(v[0]):+.2f} m/s",
-                    f"lateral  cmd {st['vy']:+.2f}  actual {float(v[1]):+.2f} m/s",
-                    f"yaw      cmd {st['wz']:+.2f}  actual {float(w[2]):+.2f} rad/s",
-                    f"falls (tilt > 60 deg): {falls}" + ("   DOWN NOW" if bool(down.any()) else ""),
-                    f"sim {steps * u.step_dt:.0f} s   {fps:.0f} steps/s (real time {1 / u.step_dt:.0f})",
-                ]
-                t_last, frames = time.time(), 0
-            if not viewer.is_running():
-                return 0
-            time.sleep(max(0.0, u.step_dt - (time.time() - t0)))
+        try:
+            while True:
+                t0 = time.time()
+                todo, st["pending"] = st["pending"], {}
+                if "checkpoint" in todo:
+                    path = st["paths"][todo["checkpoint"]]
+                    s.load(path)
+                    st["ckpt"] = todo["checkpoint"]
+                    print(f"[rf play] loaded {todo['checkpoint']} from {path.parent.name}")
+                    if run.owner_of(path).play_args() != src.play_args():
+                        print("[rf play] WARNING: that checkpoint trained with different settings than the "
+                              f"environment on screen; for a faithful replay: rf play {run.id} --checkpoint "
+                              f"{todo['checkpoint'].split('_')[1].split('.')[0]}")
+                if todo.get("tq_reset"):
+                    with torch.inference_mode():
+                        rec.reset()
+                if todo.get("tq_save"):
+                    st["tq_saved"] = save_torque()
+                if todo.get("reset"):
+                    u.reset()
+                    obs, falls = s.env.get_observations(), 0
+                    was_down = tilted(robot)
+                    todo["camera"] = True
+                if todo.get("camera") or st["follow"]:
+                    _aim_camera(viz, robot)
+                if st["kb"]:  # held keys set the command; releasing ramps it back to zero
+                    key = viewer.is_key_down
+                    dt = u.step_dt
+                    st["vx"] = _ramp(st["vx"], (key("i") - key("k")) * st["kb_speed"], 2.0 * dt)
+                    st["vy"] = _ramp(st["vy"], (key("j") - key("l")) * min(1.0, st["kb_speed"]), 2.0 * dt)
+                    st["wz"] = _ramp(st["wz"], (key("u") - key("o")) * st["kb_yaw"], 3.0 * dt)
+                term.vel_command_b[:, 0] = st["vx"]
+                term.vel_command_b[:, 1] = st["vy"]
+                term.vel_command_b[:, 2] = st["wz"]
+                with torch.inference_mode():
+                    obs, _, dones, _ = s.env.step(s.policy(obs))
+                    s.policy.reset(dones)
+                    rec.update(as_torch(robot.data.applied_torque), as_torch(robot.data.computed_torque), u.step_dt)
+                down = tilted(robot)  # robot_lab never ends an episode on a flip, so measure it directly
+                falls += int((down & ~was_down).sum())
+                was_down = down
+                steps += 1
+                frames += 1
+                if time.time() - t_last > 0.5:
+                    v = as_torch(robot.data.root_lin_vel_b).mean(0)
+                    w = as_torch(robot.data.root_ang_vel_b).mean(0)
+                    fps = frames / (time.time() - t_last)
+                    st["readout"] = [
+                        f"forward  cmd {st['vx']:+.2f}  actual {float(v[0]):+.2f} m/s",
+                        f"lateral  cmd {st['vy']:+.2f}  actual {float(v[1]):+.2f} m/s",
+                        f"yaw      cmd {st['wz']:+.2f}  actual {float(w[2]):+.2f} rad/s",
+                        f"falls (tilt > 60 deg): {falls}" + ("   DOWN NOW" if bool(down.any()) else ""),
+                        f"sim {steps * u.step_dt:.0f} s   {fps:.0f} steps/s (real time {1 / u.step_dt:.0f})",
+                    ]
+                    if st["tq_show"]:
+                        st["tq_lines"] = rec.lines()
+                    t_last, frames = time.time(), 0
+                if not viewer.is_running():
+                    return 0
+                time.sleep(max(0.0, u.step_dt - (time.time() - t0)))
+        finally:  # window closed or Ctrl+C: keep what was recorded
+            if rec.n:
+                try:
+                    save_torque()
+                except Exception as e:  # noqa: BLE001 - never hide the original exit for a record
+                    print(f"[rf play] torque record not saved: {e}")
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ def main(argv=None) -> int:
 
     import torch
 
-    from roboforge import terrains
+    from roboforge import terrains, torque_record
     from roboforge.isaac_session import as_torch, session, tilted, validation_conditions
     from roboforge.runs import REPO, find_run
     from roboforge.tasks.locomotion import stair_climb as C
@@ -98,9 +98,7 @@ def main(argv=None) -> int:
         leg_j = [idx[(lg, j)] for lg in LEGS for j in JOINTS[:3]]
         limits = {}  # peak torque per joint type from the actuator cfg (a DC motor's joint limit is 1e9)
         for acfg in u.cfg.scene.robot.actuators.values():  # the cfg: 3.0's runtime actuators carry no .cfg
-            peak = next((getattr(acfg, f) for f in ("saturation_effort", "actuator_effort_limit",
-                                                     "joint_effort_limit", "effort_limit")
-                         if isinstance(getattr(acfg, f, None), (int, float))), None)
+            peak = torque_record.cfg_limit(acfg)  # the smallest cap: v1's DC saturation (240) sits above its 120 cap
             for j in JOINTS:
                 if peak is not None and any(f"_{j}_joint" in e for e in acfg.joint_names_expr):
                     limits[j] = float(peak)

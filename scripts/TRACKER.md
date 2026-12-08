@@ -74,5 +74,8 @@ sessions then see the same files.
 
 ## Done
 
+- 2026-12-08 `torque_probe.py` takes each actuator's limit as the smallest finite cap (`torque_record.cfg_limit`). It took
+  the DC saturation first, which on v1 is 240 N·m against a 120 N·m cap; B2-W unchanged (equal values). Still B2-W
+  names only (`_foot_joint`): v1 torques come from `rf play`'s Motor torque panel.
 - 2026-11-12 Toolchain up. B0 and B1 done (results in benchmarks/). Eval and upstream scripts written.
 - 2026-11-12 `build_robot.py` and setup scripts written; machine facts measured.

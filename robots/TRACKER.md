@@ -142,12 +142,24 @@ master D-015); next is our own quadruped. What blocks it, checked today.
 | 6 | The converted v1 has not had Sky's visual check (P1.4 gate, master board 7) | Sky | `uv run rf inspect v1_wheeled_quad` |
 
 **Order:** the pipeline plan without the A2-W steps.
-1. S1: `rf build` writes `profile.json`.
+1. S1 ✅ 2026-12-08: `rf build` writes `build/profile.json` (`model/profile.py`): names, per-leg geometry
+   (hip position, abduction offset, thigh, calf, wheel centre at zero), wheelbase, track, mass, wheel size
+   (cylinder collision, else mesh bounds), per-role peak / continuous torque and velocity limit, stand pose.
+   Gates: v1 reads its spec (0.28 / 0.18 m, 64.944 kg, wheel 0.100 × 0.055 m); B2-W reads its URDF
+   (0.35 / 0.35 m, 82.42 kg, wheel 0.113 m from the mesh bounds) `[MEAS]`.
 2. S3: `WheeledQuadEnvCfg`. Gates: B2-W through it equals today's robot_lab task (0 differences, as P1.3);
    v1 spawns and stands.
 3. S4: port movement, climb, flat + rough and stairs-only onto the profile. Gates: B2-W versions equal
    today's configs; v1 versions build.
 4. First v1 run, on Sky's go. Expect ~10 h per 10 000 iterations locally (B2-W: 9.8–11.6 h `[MEAS]`).
+
+**First v1 task (Sky 2026-12-08), ahead of S3/S4:** "a completely flat terrain learning all 6 basic
+movements. Keep it simple". `RoboForge-Velocity-Moves-<robot>-v0` (`tasks/locomotion/moves.py`): the
+generic Flat task with only the command changed (forward, backward, left, right, yaw left, yaw right,
+stand; one per robot per 10 s, 0.2–1.0 m/s or rad/s). It runs on robot_lab's rewards, so it needs none of
+blockers 1–5. B2-W gets the same task as the reference (experiments `v1_moves_physx` / `b2w_moves_physx`).
+Live per-motor torque in `rf play` (`torque_record.py`) reads both. Blocker 6 still stands: the first
+playback of the v1 run is also the first look at the converted v1.
 
 Recommendation: drop S2/S5 (A2-W). They need a D-007 exception, and the B2-W reference already gates
 the composition. Sky's call.

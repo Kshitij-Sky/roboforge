@@ -48,7 +48,7 @@ def _register_generic() -> None:
         pkg = load_package(robot)
         if pkg.kind != "parametric" and "wheel" not in (pkg.data.get("joints") or {}):
             continue
-        for terrain in ("Flat", "Rough"):
+        for terrain in ("Flat", "Rough", "Moves"):  # generic.TERRAINS
             gym.register(
                 id=f"RoboForge-Velocity-{terrain}-{robot}-v0",
                 entry_point="isaaclab.envs:ManagerBasedRLEnv",

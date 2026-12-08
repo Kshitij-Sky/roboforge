@@ -50,6 +50,8 @@ class Joint:
     velocity: float | None = None
     damping: float | None = None
     friction: float | None = None
+    origin: tuple[float, float, float] = (0.0, 0.0, 0.0)  # xyz in the parent link frame
+    rpy: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     @property
     def moving(self) -> bool:
@@ -149,13 +151,15 @@ def load(path: str | Path) -> Urdf:
         if name in joints:
             dup.append(f"joint {name}")
         lim, dyn = el.find("limit"), el.find("dynamics")
-        p, c, a = el.find("parent"), el.find("child"), el.find("axis")
+        p, c, a, o = el.find("parent"), el.find("child"), el.find("axis"), el.find("origin")
         joints[name] = Joint(
             name=name, type=el.get("type", ""),
             parent=p.get("link", "") if p is not None else "", child=c.get("link", "") if c is not None else "",
             axis=_floats(a.get("xyz") if a is not None else "1 0 0", 3),
             lower=_opt(lim, "lower"), upper=_opt(lim, "upper"), effort=_opt(lim, "effort"),
             velocity=_opt(lim, "velocity"), damping=_opt(dyn, "damping"), friction=_opt(dyn, "friction"),
+            origin=_floats(o.get("xyz") if o is not None else None, 3),
+            rpy=_floats(o.get("rpy") if o is not None else None, 3),
         )
     return Urdf(path=path, name=root.get("name", path.stem), links=links, joints=joints, duplicates=dup)
 

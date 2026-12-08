@@ -1,0 +1,12 @@
+# v1 (our design, v1.1 leg lengths, M0: blocky, estimated masses) on its first task (Sky 2026-12-08):
+# a plane, the six basic movements plus stand (tasks/locomotion/moves.py). Everything else is robot_lab's
+# B2-W flat task (rewards, observations, PPO) with our robot swapped in. Paired with b2w_moves_physx: same
+# task, same settings, so how fast each learns and what each learns compare directly.
+# 3000 iterations [CFG]: 1.5x the 2000 the B2-W flat baseline needed to learn to turn (b2w_flat_default_physx).
+description: v1 six basic movements on a plane, from scratch, PhysX
+task: RoboForge-Velocity-Moves-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 3000
+seed: 42
+overrides: {}

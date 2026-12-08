@@ -8,8 +8,9 @@ Lab; everything else may.
 | `model/` | P1 source A: spec, parametric MJCF, robot contract | ✅ (M0) |
 | `actuators/` | P3 | ⬜ |
 | `sensors/` | P3 / P6 | ⬜ |
-| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks (blind, perceptive, front-reach stance 2026-12-04); generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3); robot_lab's contact friction on Newton (`terrains.robot_lab_friction`, 2026-12-04) |
+| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks (blind, perceptive, front-reach stance 2026-12-04); generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3) and `-Moves-` (six basic movements on a plane, `moves.py`, 2026-12-08); robot_lab's contact friction on Newton (`terrains.robot_lab_friction`, 2026-12-04) |
 | `cli.py` `runs.py` `play.py` `evaluate.py` `climb_measure.py` `isaac_session.py` | `rf` experiment tool: train/runs/play/eval/climb/compare | 🟨 implemented; awaiting Sky's visual check |
+| `torque_record.py` | `rf play` "Motor torque" panel: per motor now / mean / RMS / peak / asked, limit, continuous, clip %; saved to `<run>/eval/` | 🟨 2026-12-08, smoke-tested headless on both robots; the panel awaits Sky's look |
 | `eval/` | P5 | 🟨 speed sweep in `evaluate.py`; stair flights per riser in `climb_measure.py` (`rf climb`); scenario suite later |
 
 ## P3 — Actuator and sensor models
@@ -81,5 +82,10 @@ the master tracker.
 
 ## Done
 
+- 2026-12-08 Robot profile (`model/profile.py`, written by `rf build`); six-move task (`tasks/locomotion/moves.py`,
+  `RoboForge-Velocity-Moves-<robot>-v0`); per-motor torque record in `rf play` (`torque_record.py`). Smoke test
+  on PhysX, both robots, 70 robots × 13 s, untrained policy `[MEAS]`: all 7 moves drawn, 0 multi-axis
+  commands, magnitudes 0.20–0.99, rewards finite, 18 `Curriculum/moves/*` keys; every joint's torque read.
+  B2-W Moves vs Flat (`gate_spawn compare`): 7 differences, all in the command and its log term. Tests: 174.
 - 2026-11-12 `compat.py`: OVPhysX/importer USD-schema workaround (master D-010).
 - 2026-11-12 `model/` ported and tested (8/8): spec, kinematics, inertia, parametric generator, contract.
