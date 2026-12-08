@@ -52,4 +52,4 @@ def test_package_lookup_reads_the_profile():
     assert T.package_of(ROBOTS_DIR / "v1_wheeled_quad" / "robot.yaml") is None
     assert T.package_of(None) is None
     cont = T.package_continuous("v1_wheeled_quad", ["FL_hip_joint", "FL_calf_joint", "FL_wheel_joint", "x"])
-    assert [c for c, _ in cont] == [40.0, 60.0, 11.0, None]
+    assert [c for c, _ in cont] == [60.0, 60.0, 11.0, None]  # hip RS04 x 1.5 (Sky 2026-12-08), knee QDD, wheel RS06

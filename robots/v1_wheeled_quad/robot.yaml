@@ -39,7 +39,7 @@ geometry:
 # --- Link masses (lumped; CAD replaces these at fidelity M1) ----------------
 mass:
   body: 31.60           # [EST] chassis incl. 1814 Wh battery, compute, sensors
-  hip: 3.64             # [3P] 2x RobStride 04 (1.42 each) + [EST] 0.80 framing
+  hip: 3.64             # [3P] 2x RobStride 04 (1.42 each) + [EST] 0.80 framing; the 1.5:1 stages are not in it yet
   thigh: 2.675          # [EST] 1.00 structure + [3P] 1.675 knee actuator (proximal)
   calf: 0.75            # [EST] structure only; conservative for a 0.18 m calf
   wheel: 0.65           # [3P] tyre + rim, anchored to A2-W / Go2-W wheels; hub motor added from `motors`
@@ -54,8 +54,12 @@ mass:
 #   gains: {stiffness, damping} (PD kp/kd) or {natural_freq_hz, damping_ratio} (armature rule).
 # Leg gains are robot_lab's B2-W values (same 60 kg class), not tuned for v1.
 actuators:
-  hip:   {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] motor; transmission [EST]; gains [EST] from robot_lab B2-W
-  thigh: {motor: robstride_04, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] hip pitch; gains [EST] from robot_lab B2-W
+  # Hip and thigh 180 N.m peak (Sky 2026-12-08, after B2-W's torque readout: 120 N.m looked low). From our catalog
+  # the route is RS04 + a 1.5:1 external stage: 180 / 60 N.m peak / continuous, speed / 1.5 (14.6 rad/s no-load at
+  # 50.4 V), armature x 2.25. Stage efficiency, mass and backlash not modelled [EST]. A native 180 N.m motor is a
+  # one-line swap here.
+  hip:   {motor: robstride_04, transmission: 1.5, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] motor; transmission [EST] Sky 2026-12-08; gains [EST] from robot_lab B2-W
+  thigh: {motor: robstride_04, transmission: 1.5, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] hip pitch; transmission [EST] Sky 2026-12-08; gains [EST] from robot_lab B2-W
   calf:  {motor: qdd_s100_300, transmission: 1.0, model: dc_motor, gains: {stiffness: 160.0, damping: 5.0}}  # [3P] knee, 1:1 proximal drive; gains [EST] from robot_lab B2-W
   wheel: {motor: robstride_06, transmission: 1.0, model: dc_motor, gains: {stiffness: 0.0, damping: 1.0}}   # [EST] RobStride 06 hub, direct to the wheel; velocity loop kd from robot_lab B2-W wheel
 

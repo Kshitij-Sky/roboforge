@@ -25,8 +25,11 @@ def v1():
 def test_ratings_come_from_the_catalog(v1):
     cat = motors.load_catalog()
     r = I.ratings(v1)
+    acts = spec.load(v1.sidecar).actuators  # hip: RS04 x 1.5 since Sky 2026-12-08 (180 N.m)
     for role, m in {"hip": "robstride_04", "calf": "qdd_s100_300", "wheel": "robstride_06"}.items():
-        assert (r[role].peak, r[role].cont) == (cat.motors[m].tau_peak, cat.motors[m].tau_cont)
+        n = acts[role].transmission
+        assert (r[role].peak, r[role].cont) == (cat.motors[m].tau_peak * n, cat.motors[m].tau_cont * n)
+    assert (r["hip"].peak, r["hip"].cont) == (180.0, 60.0)
     b2w = I.ratings(load_package("unitree_b2w"))
     assert b2w["calf"].peak == 320.0 and b2w["calf"].cont is None  # robot_lab has no continuous rating
 

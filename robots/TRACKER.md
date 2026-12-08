@@ -164,6 +164,43 @@ playback of the v1 run is also the first look at the converted v1.
 Recommendation: drop S2/S5 (A2-W). They need a D-007 exception, and the B2-W reference already gates
 the composition. Sky's call.
 
+**v1 hip and thigh to 180 N·m (Sky 2026-12-08)**, after B2-W's torque readout in `rf play` (flatrough
+`model_9000` on its own grid, 144 s; stairsonly `model_9999` on stairs difficulty 0.5, 36 s):
+- `robot.yaml`: hip and thigh = RobStride 04 + a 1.5:1 external stage (`transmission: 1.5`), the 180 N·m route
+  from our catalog: 180 / 60 N·m peak / continuous, 14.6 rad/s no-load at 50.4 V (was 21.9), full torque held to
+  7.3 rad/s, armature × 2.25 `[EST]`. Stage mass, efficiency and backlash not modelled. Knee (QDD 300 / 60) and
+  wheel (RS06 36 / 11) unchanged. Stand gate on ovphysx still passes: tilt 1.34°, height loss 0.26 cm, base
+  0.433 m `[MEAS]`.
+- RS06 speed checked: 480 rpm ±10% no-load at 48 V `[3P]` (RobStride spec via Seeed; aifitlab, Robotics Center
+  agree) = 50.3 rad/s. On the 0.100 m wheel: 5.3 m/s at 50.4 V nominal, 6.2 m/s at 58.8 V charged, 4.4 m/s at
+  42 V empty; the full 36 N·m holds only to ~250 rpm (≈2.7 m/s) `[EST]`, voltage-scaled.
+- **Correction:** I told Sky that holding the stand costs v1's abduction 21.5 N·m, 54% of continuous, from one
+  leg's moment (weight/4 × the 0.135 m wheel offset). The stand gate measures 0.10–0.13 N·m on all four
+  abduction joints `[MEAS]`: with four wheels down, sideways wheel friction carries that moment. The knees hold
+  24.1–29.6 N·m at the stand `[MEAS]` (estimate was 22.0). Abduction load is set by the stance a policy picks:
+  B2-W's policies hold 17–23 N·m (flatrough) and 34–66 N·m (stairs, spider stance) on average.
+- **v1 continuous torque and heat, scaled from B2-W `[EST]`** (to be replaced by the v1 run's own readout).
+  Scale v1/B2-W: thigh and knee by weight × reach (0.52) up to the stand-knee ratio (0.65); abduction by weight
+  × hip height (0.58) up to weight × wheel offset (0.89); wheel by weight × wheel radius (0.70). From the worst
+  leg's RMS. Steady heat = (RMS / continuous)² of the allowed temperature rise. Copper loss = (τ / (n·N))² / km2
+  per motor (`motors.yaml`).
+
+  | Joint (v1 rating) | Flat + rough RMS → % of cont → heat | Stairs 0.25 m RMS → % of cont → heat |
+  |---|---|---|
+  | Abduction (180 / 60) | 21–32 N·m → 35–54% → 12–29% | 43–65 N·m → 71–109% → 51–119% |
+  | Hip pitch (180 / 60) | 24–31 N·m → 41–51% → 17–26% | 37–46 N·m → 61–77% → 38–60% |
+  | Knee (300 / 60) | 34–43 N·m → 57–72% → 33–51% | 42–53 N·m → 70–87% → 49–76% |
+  | Wheel (36 / 11) | 6.1 N·m → 55% → 31% | 12 N·m → 109% → 119% (a floor: B2-W's wheel is capped at 20 N·m in sim) |
+
+  Copper loss, all 16 motors at the high scale: 264 W on flat + rough, 681 W on stairs. Overloads are bursts:
+  from the datasheet overload points (RS04 50 N·m for 300 s, RS06 17 N·m for 200 s) a first-order time constant
+  of ~290–370 s `[EST]`, so 109% of continuous takes ~7–10 min to reach the limit from flat-duty heat, against
+  ~36 s for the flight in the readout (the hard-burst points, 120 N·m for 10 s and 36 N·m for 4 s, fit 41–85 s:
+  one time constant flatters short, hard overloads). Peaks: B2-W hit its caps (clipped up to 10% of steps on stairs), so
+  scaled peak needs are floors: abduction 116–178, hip pitch 104–130, knee 166–208, wheel 14 N·m. At 120 N·m
+  the hip and thigh were under the abduction floor; 180 covers it. Ratings are at an unstated ambient: at 45 °C
+  the continuous falls ~11–14% (winding limit 100–120 °C assumed) `[EST]`.
+
 **Gaps that do not block training, but block trusting v1's numbers:**
 - Masses and inertias are M0: lumped or section estimates; 19 of 38 `robot.yaml` numbers are `[EST]`.
   M1 needs the SolidWorks export: N4 (SolidWorks version) is unanswered, the P1.C conventions are not
