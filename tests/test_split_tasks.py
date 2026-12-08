@@ -90,9 +90,9 @@ def test_every_staircase_has_one_riser_height(monkeypatch):
     """Sky 2026-12-07: risers constant within a staircase, different staircases free within the range. Isaac
     Lab's pyramids take one riser per tile: every height level of the mesh is a whole number of risers."""
     d = 0.37
-    cfg = terrains._generator(terrains._MIXES["stairs_tall"], 1, 2, (d, d), terrains.TALL_RISER_M,
+    cfg = terrains._generator(terrains._MIXES["stairs_tall"], 1, 2, (d, d), terrains.STAIR_RISER_M,
                               terrains.STANDARD_TREAD_M)
-    h = terrains.TALL_RISER_M[0] + d * (terrains.TALL_RISER_M[1] - terrains.TALL_RISER_M[0])
+    h = terrains.STAIR_RISER_M[0] + d * (terrains.STAIR_RISER_M[1] - terrains.STAIR_RISER_M[0])
     tiles = _tiles(cfg, monkeypatch)
     assert {t["type"] for t in tiles} == {"MeshPyramidStairsTerrainCfg", "MeshInvertedPyramidStairsTerrainCfg"}
     for t in tiles:
@@ -139,7 +139,7 @@ def test_stairs_only_task_is_the_climb_task_with_v2s_climb_settings():
     assert ours.commands.base_velocity.ranges == climb.commands.base_velocity.ranges
     gen = ours.scene.terrain.terrain_generator
     assert {n: (s.proportion, s.step_height_range, s.step_width) for n, s in gen.sub_terrains.items()} == {
-        "stairs_up": (0.5, (0.10, 0.40), 0.30), "stairs_down": (0.5, (0.10, 0.40), 0.30)}
+        "stairs_up": (0.5, (0.15, 0.25), 0.30), "stairs_down": (0.5, (0.15, 0.25), 0.30)}
     assert gen.step_width_range is None  # one tread everywhere
     assert ours.curriculum.behaviour is not None
     assert _obs(ours) == _obs(climb) == _obs(S.B2WFlatRoughEnvCfg())  # checkpoints load across the split

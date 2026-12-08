@@ -1,5 +1,6 @@
 """Tall-stairs task (Sky 2026-12-05): robot_lab's B2-W rough task with only the terrain swapped for
-stairs-only tiles, risers 0.10-0.40 m by row, one 0.30 m tread. Configs and meshes, no simulator."""
+stairs-only tiles, risers by row (terrains.STAIR_RISER_M, 0.15-0.25 m), one 0.30 m tread. Configs and meshes,
+no simulator."""
 
 import pytest
 
@@ -25,7 +26,7 @@ def test_grid_is_half_up_half_down_tall_risers_one_tread(monkeypatch):
     kinds = [k for _, _, k, *_ in seen]
     assert len(seen) == 200
     assert kinds.count("MeshPyramidStairsTerrainCfg") == kinds.count("MeshInvertedPyramidStairsTerrainCfg") == 100
-    assert {(r, w) for *_, r, w, _ in seen} == {((0.10, 0.40), 0.30)}
+    assert {(r, w) for *_, r, w, _ in seen} == {((0.15, 0.25), 0.30)}
     # Isaac Lab's pyramid: 6 steps of 0.30 m plus the centre platform, so 7 risers from the tile edge to
     # the platform; the mesh spans (steps + 2) risers (its boxes reach one riser below the edge)
     steps = int((terrains.TILE_M - 2 * 1.0 - terrains.PLATFORM_M) // (2 * terrains.STANDARD_TREAD_M) + 1)
@@ -41,8 +42,8 @@ def test_layout_is_a_checkerboard_and_described():
     assert all(layout[r][c] != layout[r][c + 1] for r in range(10) for c in range(19))
     text = "\n".join(terrains.describe(cfg))
     assert "columns 0-19: stairs_down / stairs_up (checkerboard)" in text
-    assert "row 0: risers 0.100-0.130 m, flight 0.70-0.91 m tall" in text
-    assert "row 9: risers 0.370-0.400 m, flight 2.59-2.80 m tall" in text
+    assert "row 0: risers 0.150-0.160 m, flight 1.05-1.12 m tall" in text
+    assert "row 9: risers 0.240-0.250 m, flight 1.68-1.75 m tall" in text
     assert "each flight: 7 risers" in text
     assert "stair tread: 0.3 m (every tile)" in text
 

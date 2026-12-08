@@ -40,15 +40,17 @@ STEP_WIDTH_M = (0.20, 0.40)   # [CFG] tread depth, uniform per tile. Sky 2026-12
 #                               real stairs (code minimums 0.254 m IRC, 0.279 m IBC [3P]). robot_lab: 0.30 fixed
 PLATFORM_M = 3.0              # [CFG] flat centre platform where robots spawn
 
-# Tall stairs (Sky 2026-12-05): risers 0.10-0.40 m by difficulty, one standard tread everywhere.
-# Floor first set at 0.20 m (Sky's range 0.20-0.40): robot_lab's task stalled in row 0, curriculum level
-# 3.5 -> 0.09 by iteration 1000 and flat to 2107 [MEAS, run deleted]. The PhysX baseline on the old grid
-# (front-reach stance task, not robot_lab's stance) made 43 step-ups/min at 0.05-0.07 m risers, 16 at
-# 0.15-0.17 m, 9 at 0.19-0.21 m [MEAS, stair_probe]. So rows 0-2 (0.10-0.19 m) are heights that policy
-# climbed; rows 3-9 are Sky's range. Only row 0
-# is near the B2-W wheel radius (0.113 m [URDF]). Real building stairs: riser max 0.197 m IRC,
-# 0.178 m IBC [3P], i.e. rows 0-2.
-TALL_RISER_M = (0.10, 0.40)   # [CFG] Sky 2026-12-05 (top), floor lowered from 0.20 the same day
+# Stair risers (Sky 2026-12-08): 0.15-0.25 m by difficulty, one standard tread everywhere; row r draws
+# 0.15 + 0.01 r to 0.16 + 0.01 r m. Sky: real stairs average ~0.17 m and stay under ~0.20 m; the B2-W runs
+# trained to 0.40 m, and on 0.25 m stairs the stairs-only policy took 2-3 steps at a time. Building-code
+# maxima [3P, secondary sources, primary texts not read]: IBC 0.178 m, IRC 0.197 m, India NBC 2016 0.19 m
+# residential / 0.15 m public, Canada 0.20 m, UK Approved Document K 0.17 m general access / 0.22 m private,
+# Japan ~0.23 m residential. A measured global average was not found. 0.25 m covers every maximum found.
+STAIR_RISER_M = (0.15, 0.25)  # [CFG] Sky 2026-12-08
+# rf climb's riser range: the B2-W stair range (Sky 2026-12-05, floor lowered from 0.20 m the same day after
+# robot_lab's task stalled in row 0 [MEAS, run deleted]), kept so the gauge measures past the training
+# range. 0.40 m is 3.5x the B2-W wheel radius (0.113 m [URDF]).
+GAUGE_RISER_M = (0.10, 0.40)  # [CFG] Sky 2026-12-05
 STANDARD_TREAD_M = 0.30       # [CFG] robot_lab / Isaac Lab; code minimums 0.254 m IRC, 0.279 m IBC [3P]
 
 # Graded rough (Sky 2026-12-07: flat + rough, the rough as rough as possible). Isaac Lab's random-uniform
@@ -117,14 +119,14 @@ _MIXES = {
     "stairs_tall_up": {"stairs_up": 1.0},
     "stairs_tall_down": {"stairs_down": 1.0},
 }
-_PRESET_SIZES = {k: (TALL_RISER_M, STANDARD_TREAD_M) for k in ("stairs_tall", "stairs_tall_up", "stairs_tall_down")}
+_PRESET_SIZES = {k: (STAIR_RISER_M, STANDARD_TREAD_M) for k in ("stairs_tall", "stairs_tall_up", "stairs_tall_down")}
 
 # Training mixes. Stairs: 70% stair tiles (half up, half down), so flights recur every 8 m in
 # both directions; 15% flat for turning and recovery; 15% mild rough so the policy does not
 # overfit perfect floors.
 TRAINING_MIXES = {
     "stairs": {"stairs_up": 0.35, "stairs_down": 0.35, "flat": 0.15, "rough": 0.15},  # [CFG]
-    # Sky 2026-12-05: stairs only, half up and half down, tall risers, standard tread (see TALL_RISER_M)
+    # Sky 2026-12-05: stairs only, half up and half down, risers STAIR_RISER_M, standard tread
     "stairs_tall": {"stairs_up": 0.5, "stairs_down": 0.5},
     # Sky 2026-12-06: fine-tune the stair climber on flat + rough ground to hold the pose and learn the
     # stepping yaw. Rough is the 0.02-0.10 m random-uniform field, the same on every row.
@@ -144,9 +146,9 @@ SCATTER = {"flat_rough": ("flat", 5)}
 TRAINING_GRIDS = {"flat_rough": (10, 10)}  # rows x cols; the others are Isaac Lab's 10 x 20
 TRAINING_SIZES = {  # name -> (riser range over difficulty, tread)
     "stairs": (STEP_HEIGHT_M, STEP_WIDTH_M),
-    "stairs_tall": (TALL_RISER_M, STANDARD_TREAD_M),
+    "stairs_tall": (STAIR_RISER_M, STANDARD_TREAD_M),
     "move": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
-    "all_terrain": (TALL_RISER_M, STANDARD_TREAD_M),
+    "all_terrain": (STAIR_RISER_M, STANDARD_TREAD_M),
     "flat_rough": (STEP_HEIGHT_M, STEP_WIDTH_M),  # no stairs: unused
 }
 
@@ -304,8 +306,8 @@ def climb_grid(risers: list[float]):
     """Measurement grid for ``rf climb``: one row per riser height (exact, not drawn), each row one stairs-up
     tile (a pit: climb out) and one stairs-down tile (a pyramid: descend), the tall-stairs geometry
     (STANDARD_TREAD_M treads, PLATFORM_M platform, 1 m border)."""
-    lo, hi = TALL_RISER_M
-    cfg = _generator({"stairs_up": 0.5, "stairs_down": 0.5}, len(risers), 2, (0.0, 1.0), TALL_RISER_M,
+    lo, hi = GAUGE_RISER_M
+    cfg = _generator({"stairs_up": 0.5, "stairs_down": 0.5}, len(risers), 2, (0.0, 1.0), GAUGE_RISER_M,
                      STANDARD_TREAD_M)
     cfg.row_difficulties = tuple((h - lo) / (hi - lo) for h in risers)
     return cfg

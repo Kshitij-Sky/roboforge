@@ -33,7 +33,7 @@ import datetime as dt
 import json
 import statistics
 
-RISERS_M = (0.10, 0.13, 0.16, 0.19, 0.22, 0.25, 0.28, 0.31, 0.34, 0.37, 0.40)  # [CFG] the tall-stairs range
+RISERS_M = (0.10, 0.13, 0.16, 0.19, 0.22, 0.25, 0.28, 0.31, 0.34, 0.37, 0.40)  # [CFG] terrains.GAUGE_RISER_M
 SPEED_MPS = 0.5  # [CFG] forward command; the landing is ~3 m from the centre plus the body length
 SUCCESS_MIN = 0.8  # [CFG] share of robots that must reach the landing for "climbs this riser"
 SPREAD_M = 0.3  # [CFG] start position jitter about the tile centre, within the 2.4 m platform

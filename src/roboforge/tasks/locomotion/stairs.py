@@ -25,7 +25,8 @@ randomization):
 
 Tall (Sky 2026-12-05): back to robot_lab's own B2-W rough task (rewards, stance, actuators,
 commands, randomisation, start rows 0-5), with only the terrain swapped for terrains "stairs_tall":
-stairs only, half up and half down, risers 0.10-0.40 m by curriculum row, 0.30 m treads everywhere.
+stairs only, half up and half down, risers by curriculum row (terrains.STAIR_RISER_M: 0.15-0.25 m since
+2026-12-08; the B2-W runs trained on 0.10-0.40 m), 0.30 m treads everywhere.
 None of the variants above.
 
 Climb (Sky 2026-12-05): Tall plus the diagonal stair-climb rewards (stair_climb.py): no backing off,
@@ -280,7 +281,8 @@ class B2WFlatRoughEnvCfg(B2WAllTerrainV2EnvCfg):
 @configclass
 class B2WStairsOnlyEnvCfg(B2WStairsClimbEnvCfg):
     """Stairs only (Sky 2026-12-07): the Climb task, where model_15300 learned to climb (terrains
-    "stairs_tall": stairs up and down as a checkerboard, risers 0.10-0.40 m by curriculum row, one riser
+    "stairs_tall": stairs up and down as a checkerboard, risers by curriculum row (0.10-0.40 m when it ran;
+    terrains.STAIR_RISER_M since 2026-12-08), one riser
     height per staircase, 0.30 m treads; robot_lab's rewards, commands and posture penalty; the diagonal
     climb terms), with All-terrain v2's climb settings:
       * progress along the intended heading, and descending paid like climbing: model_15300 turned round

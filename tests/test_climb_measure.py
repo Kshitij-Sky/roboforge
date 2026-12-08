@@ -20,7 +20,7 @@ def test_climb_grid_one_exact_riser_per_row_and_both_directions_in_every_row():
     risers = [0.10, 0.19, 0.31, 0.40]
     grid = terrains.climb_grid(risers)
     assert (grid.num_rows, grid.num_cols) == (4, 2)
-    lo, hi = terrains.TALL_RISER_M
+    lo, hi = terrains.GAUGE_RISER_M
     assert [lo + d * (hi - lo) for d in grid.row_difficulties] == pytest.approx(risers)
     assert all(sorted(row) == ["stairs_down", "stairs_up"] for row in terrains.tile_layout(grid))
 

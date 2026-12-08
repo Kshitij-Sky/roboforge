@@ -235,8 +235,8 @@ def test_caps_follow_the_rows_of_the_tall_stairs_grid():
 
     caps = C.riser_caps(terrains.training_generator("stairs_tall"))
     assert len(caps) == 10
-    assert caps[0] == pytest.approx(0.13 + C.CLEARANCE_M)
-    assert caps[9] == pytest.approx(0.40 + C.CLEARANCE_M)
+    assert caps[0] == pytest.approx(0.16 + C.CLEARANCE_M)  # STAIR_RISER_M row 0 top
+    assert caps[9] == pytest.approx(0.25 + C.CLEARANCE_M)
 
 
 def test_climb_task_is_the_tall_task_plus_the_climb_terms():

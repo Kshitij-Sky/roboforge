@@ -103,6 +103,8 @@ up (pit) and down (pyramid) tiles alternating in a checkerboard.
 
 ## Done
 
+- 2026-12-08 B2-W experiments closed (Sky, master D-015): both split tasks a success, the terrains too extreme; flatrough kept as it is (rubble). Stair risers now 0.15–0.25 m by row (`terrains.STAIR_RISER_M`, was `TALL_RISER_M` 0.10–0.40 m); `rf climb` keeps 0.10–0.40 m (`GAUGE_RISER_M`). Re-running a B2-W stairs experiment now draws the new range. Tests: 162.
+
 - 2026-12-07 No outer border on both split tasks (Sky): the grid is the whole map, out of bounds 1.0 m inside its edge (the scan's reach); `rf terrain`'s bunched and flipped robots explained (playback spawns on one point per tile, no policy). Tests: 162.
 
 - 2026-12-07 `rf climb` built (Sky: a climb measure): whole flights per riser height, up and down, success / falls / time / risers cleared, with the base height on arrival as a geometry check (within 0.04 m of 7 × riser on every row `[MEAS]`). Validated: `model_15300` climbs 100% to 0.40 m and does not descend; `model_17300` climbs nothing from 0.19 m and descends to 0.28 m. Tests: 160.

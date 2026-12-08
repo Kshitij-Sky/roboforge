@@ -45,6 +45,7 @@ def test_behaviour_rates_are_zero_before_anything_is_seen():
 
 def test_all_terrain_task_is_the_move_task_plus_stairs_with_the_climb_fixes():
     pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge import terrains
     from roboforge.tasks.locomotion import move_command
     from roboforge.tasks.locomotion import stair_climb as C
     from roboforge.tasks.locomotion import stairs as S
@@ -53,7 +54,7 @@ def test_all_terrain_task_is_the_move_task_plus_stairs_with_the_climb_fixes():
     gen = ours.scene.terrain.terrain_generator
     assert {n: round(s.proportion, 2) for n, s in gen.sub_terrains.items()} == {
         "flat": 0.25, "rough": 0.25, "stairs_up": 0.25, "stairs_down": 0.25}
-    assert gen.sub_terrains["stairs_up"].step_height_range == pytest.approx((0.10, 0.40))
+    assert gen.sub_terrains["stairs_up"].step_height_range == pytest.approx(terrains.STAIR_RISER_M)
     assert ours.climb_intended_heading and not getattr(move, "climb_intended_heading", False)
     assert ours.move_hold_settle_s == S.ALL_HOLD_SETTLE_S and getattr(move, "move_hold_settle_s", 0.0) == 0.0
     assert not getattr(S.B2WStairsClimbEnvCfg(), "climb_intended_heading", False)  # the climb run's task is unchanged
