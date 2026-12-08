@@ -19,7 +19,8 @@ Physical motor (robots/motors.yaml), transmission n, robot settings  ->  Isaac L
       vel_max / n  (* v_bus / vel_max_at_v)  joint_velocity_limit
       (vel_peak unused: the implicit model has no torque-speed curve)
     both
-      (n * N)^2 * J_rotor                   armature
+      (n * N)^2 * J_rotor                   armature  (n^2 * inertia_out when the supplier publishes the
+                                            total inertia at its output instead of N and J_rotor)
       Coulomb friction (spec estimate)      friction
       viscous joint damping (spec)          viscous_friction
       gains {stiffness, damping}            stiffness, damping  (PD kp, kd)
@@ -132,12 +133,11 @@ def from_motor(
         if vel is not None:
             p["joint_velocity_limit"] = vel
 
-    armature = None
-    if motor.gear_ratio is not None and motor.rotor_inertia is not None:
-        armature = (n * motor.gear_ratio) ** 2 * motor.rotor_inertia
+    armature = motor.armature(n)
+    if armature is not None:
         p["armature"] = armature
     else:
-        miss.append("armature (gear_ratio / rotor_inertia blank)")
+        miss.append("armature (inertia_out, or gear_ratio / rotor_inertia, blank)")
 
     g, gmiss = pd_gains(gains, armature)
     p.update(g)

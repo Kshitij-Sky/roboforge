@@ -321,10 +321,12 @@ def cmd_motors(a) -> int:
     cat = motors.load_catalog()
     blank = lambda v: "-" if v is None else f"{v:g}"  # noqa: E731
     print(f"physical motors ({cat.path.name}) - values at the motor output shaft")
-    print(f"  {'name':<16}{'peak':>7}{'cont':>7}{'vel':>7}{'@V':>6}{'corner':>8}{'N':>6}{'J_rotor':>9}{'kg':>7}")
+    print(f"  {'name':<16}{'peak':>7}{'cont':>7}{'vel':>7}{'@V':>6}{'corner':>8}{'N':>6}{'J_rotor':>9}"
+          f"{'J_out':>8}{'kg':>7}")
     for m in cat.motors.values():
         print(f"  {m.name:<16}{blank(m.tau_peak):>7}{blank(m.tau_cont):>7}{blank(m.vel_max):>7}"
-              f"{blank(m.vel_max_at_v):>6}{blank(m.vel_peak):>8}{blank(m.gear_ratio):>6}{blank(m.rotor_inertia):>9}{blank(m.mass):>7}")
+              f"{blank(m.vel_max_at_v):>6}{blank(m.vel_peak):>8}{blank(m.gear_ratio):>6}{blank(m.rotor_inertia):>9}"
+              f"{blank(m.inertia_out):>8}{blank(m.mass):>7}")
     print("presets (robot_lab sim settings, joint level)")
     for p in cat.presets.values():
         eff = p.params.get("saturation_effort", p.params.get("joint_effort_limit"))

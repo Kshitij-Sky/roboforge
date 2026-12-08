@@ -362,7 +362,8 @@ Loads are `[MEAS]` in the sim on newton_mjwarp, 2026-12-03, at the estimated gai
 ## Motor catalog — `robots/motors.yaml`
 
 - **Physical motors** (datasheet, at the motor output): `robstride_04` (hip, abduction),
-  `qdd_s100_300` (knee), `robstride_06` (wheel hub). Joint limits, armature `(n·N)²·J_rotor` and friction derive from
+  `qdd_s100_300` (knee), `robstride_06` (wheel hub); `maxon_hej_50`, `maxon_hej_70`, `maxon_hej_90` (candidates,
+  not picked). Joint limits, armature `(n·N)²·J_rotor` (or `n²·inertia_out`) and friction derive from
   them. Blank fields stay blank and are reported, never defaulted.
 - **Presets** (robot_lab v3.0.0 sim settings, `[CFG]`): Unitree A1, Go2, Go2-W, B2, B2-W wheel,
   G1 motor classes (7520-14, 7520-22, 5020, 4010), Deep Robotics M20 and Lite3. For robots whose
@@ -401,6 +402,43 @@ Loads are `[MEAS]` in the sim on newton_mjwarp, 2026-12-03, at the estimated gai
   240.5 and effort limit 120. At the 50.4 V sim bus `[WB]`, 120 N·m is available to 11.0 rad/s. The
   old straight line gave 60 N·m at 100 rpm, half the datasheet value. Hip and thigh have more torque
   at speed than in any earlier run; earlier B2-W runs are unaffected (they use robot_lab presets).
+- **maxon HEJ 50 / 70 / 90 added** (Sky 2026-12-08: compare with RobStride), from maxon's Jun 2026 datasheets
+  `[3P]` (sources in `motors.yaml`; where the landing-page table differs, the datasheet wins: HEJ 50 is 28 N·m and
+  0.53 kg, HEJ 70 is 63 N·m, 1.04 kg and 17.8 rad/s).
+  - maxon publishes no gear ratio or rotor inertia, but does publish the total inertia at the joint and the
+    backdriving torque. Two new optional fields take them: `inertia_out` (armature = n²·inertia_out, used first)
+    and `friction_out` (replaces the Katz `[EST]` friction, which needs N and efficiency).
+  - Continuous is rated with stated conditions (indefinitely, no forced air, free space, 2 rad/s, 25 °C):
+    39 / 43 / 54% of peak. RobStride's "rated" is 31–33% of peak, conditions not stated.
+  - Corner: the datasheet curve is concave, the DC model is a line; `vel_peak` puts the line through a listed
+    48 V operating point, conservative elsewhere (HEJ 90 gives 74 N·m at 8 rad/s against a listed 100).
+  - Also recorded: stall loss tables, winding thermal resistance and time constant, fatigue impact ratings
+    (HEJ 90: 12e6 at 180 N·m, 1e3 at 320), lifetime hours, bearing ratings, backlash 0.5°.
+- **What-if on v1** (CPU; limits `[WB]` at the 50.4 V bus against the `[EST]` demand scaled from B2-W in the heat
+  table above; motor mass per unit, not applied to the model):
+
+  | Joint | Motor | Peak / cont N·m | No-load / corner rad/s | τ at 8 rad/s | Armature kg·m² | Friction N·m | kg | Stairs RMS, % of cont | Peak ÷ scaled peak floor |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Abduction | RS04 × 1.5 | 180 / 60 | 14.6 / 7.3 | 163 | 0.082 `[EST]` | 4.4 `[EST]` | 1.42 + stage | 72–108% | 1.01–1.55 |
+  | Abduction | HEJ 90 | 140 / 75 | 10.9 / 6.1 | 85 | 0.045 | 1.5 | 2.006 | 57–87% | 0.79–1.21 |
+  | Hip pitch | RS04 × 1.5 | 180 / 60 | 14.6 / 7.3 | 163 | 0.082 `[EST]` | 4.4 `[EST]` | 1.42 + stage | 62–77% | 1.38–1.73 |
+  | Hip pitch | HEJ 90 | 140 / 75 | 10.9 / 6.1 | 85 | 0.045 | 1.5 | 2.006 | 49–61% | 1.08–1.35 |
+  | Knee | QDD 300 | 300 / 60 | 11.1 / – | 84 | 0.162 `[EST]` | 8.7 `[EST]` | 1.675 | 70–88% | 1.44–1.81 |
+  | Knee | HEJ 90 | 140 / 75 | 10.9 / 6.1 | 85 | 0.045 | 1.5 | 2.006 | 56–71% | 0.67–0.84 |
+  | Knee | HEJ 90 × 1.5 | 210 / 112.5 | 7.3 / 4.1 | 0 | 0.101 | 2.25 | 2.006 + stage | 37–47% | 1.01–1.27 |
+  | Wheel | RS06 | 36 / 11 | 52.8 / 27.5 | 36 | 0.012 `[EST]` | 0.5 `[EST]` | 0.621 | 109% | 2.57 |
+  | Wheel | HEJ 50 | 28 / 11 | 22.1 / 13.2 | 28 | 0.0056 | 0.8 | 0.53 | 109% | 2.00 |
+  | Wheel | HEJ 70 | 63 / 27 | 18.7 / 8.4 | 63 | 0.0112 | 1.0 | 1.04 | 44% | 4.50 |
+
+  - HEJ 90 on abduction and hip pitch: cooler and a third of the friction, but half the torque at 8 rad/s and
+    none above 10.9 rad/s; its 140 N·m is under the top of the abduction peak floor (178). +0.59 kg per motor
+    before the RS04 stage's mass (not modelled), +4.7 kg on all eight.
+  - Knee: HEJ 90 direct is short on peak; with a 1.5:1 stage it has the peak but 7.3 rad/s no-load (QDD 11.1).
+  - Wheel: HEJ 50 / 70 reach 2.2 / 1.9 m/s on the 0.100 m wheel. Keep RS06.
+  - Deciding unknown: v1's joint-speed demand. `rf play` records torque, not speed. Price: not published.
+- **Correction (rule 2 fallback):** maxon's measured nominal is 39–54% of peak, so the 55% fallback
+  (`torque_record.CONT_FRACTION`, CLAUDE.md rule 2) sits at or above the top of real data. B2-W's "% of
+  continuous" readouts in `rf play` use it and are likely optimistic; v1's use catalog ratings and are not affected.
 - Open items:
   - Overload tables (RS04, RS06) are recorded as comments in `motors.yaml`; they feed the P3
     thermal limit.
@@ -436,6 +474,8 @@ Loads are `[MEAS]` in the sim on newton_mjwarp, 2026-12-03, at the estimated gai
 
 ## Done
 
+- 2026-12-08 maxon HEJ 50 / 70 / 90 in the motor catalog (Sky); new optional fields `inertia_out` and
+  `friction_out` for suppliers that publish the joint-side values; CPU what-if on v1 (catalog section). Tests 176.
 - 2026-12-03 P1.2 robot packages + `rf check`.
   - New modules: `model/urdf.py` (standard-library URDF reader), `model/package.py`, `model/check.py`.
   - New `robots/unitree_b2w/` package.

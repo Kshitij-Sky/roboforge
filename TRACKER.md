@@ -251,6 +251,8 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
 
 ## Done log
 
+- **2026-12-08** maxon HEJ 50 / 70 / 90 in the motor catalog and a v1 what-if (robots); v1 six-move run read at 500 (experiments).
+
 - **2026-12-08** v1 hip and thigh to 180 N·m (Sky, from B2-W's torque readout); v1 continuous torque and heat scaled from B2-W in robots.
 
 - **2026-12-08** v1's first task: six basic movements on a plane for v1 and B2-W; robot profile in `rf build`; per-motor torque in `rf play`. Not trained.

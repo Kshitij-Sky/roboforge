@@ -82,6 +82,7 @@ the master tracker.
 
 ## Done
 
+- 2026-12-08 `model/motors.py`: optional `inertia_out` / `friction_out` (joint-side values a supplier publishes instead of N and J_rotor) and `Motor.armature(n)`; `spec.parametric_missing` accepts either route; `actuation`, `inspection` and `rf motors` follow (maxon HEJ, robots tracker).
 - 2026-12-08 Robot profile (`model/profile.py`, written by `rf build`); six-move task (`tasks/locomotion/moves.py`,
   `RoboForge-Velocity-Moves-<robot>-v0`); per-motor torque record in `rf play` (`torque_record.py`). Smoke test
   on PhysX, both robots, 70 robots × 13 s, untrained policy `[MEAS]`: all 7 moves drawn, 0 multi-axis

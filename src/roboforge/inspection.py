@@ -217,12 +217,12 @@ def current_choice(pkg: Package) -> dict[str, str]:
 
 def motor_options(pkg: Package) -> list[tuple[str, str]]:
     """(name, why not usable or '') for every catalog entry this package can take."""
-    from roboforge.model.spec import _PARAMETRIC_NEEDS
+    from roboforge.model.spec import parametric_missing
 
     cat = motors.load_catalog()
     out = []
     for name, m in cat.motors.items():
-        miss = m.missing(*_PARAMETRIC_NEEDS) if pkg.kind == "parametric" else m.missing("tau_peak", "vel_max")
+        miss = parametric_missing(m) if pkg.kind == "parametric" else m.missing("tau_peak", "vel_max")
         out.append((name, f"missing {', '.join(miss)}" if miss else ""))
     if pkg.kind != "parametric":
         out += [(name, "") for name in cat.presets]

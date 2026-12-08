@@ -34,7 +34,8 @@ def test_catalog_numbers_have_provenance():
 
 
 def test_catalog_loads(cat):
-    assert {"robstride_04", "qdd_s100_300", "robstride_06"} <= set(cat.motors)
+    hej = {"maxon_hej_50", "maxon_hej_70", "maxon_hej_90"}
+    assert {"robstride_04", "qdd_s100_300", "robstride_06"} | hej <= set(cat.motors)
     assert all(p.model in motors.ACTUATOR_MODELS for p in cat.presets.values())
     assert cat.motors["qdd_s100_300"].vel_max_at_v is None  # blank stays blank
 
@@ -59,6 +60,34 @@ def test_parametric_spec_uses_the_catalog(cat):
         spec.resolve_actuator("calf", {"preset": "unitree_b2_calf"}, cat.motors, 0.0)
     with pytest.raises(ValueError, match="defined both"):
         spec.motor_library({"robstride_04": {"tau_peak": 1.0}})
+
+
+def test_published_output_inertia_and_friction_replace_rotor_and_estimate(cat):
+    """maxon publishes the inertia at the joint and the backdriving torque, not N and J_rotor (Sky 2026-12-08)."""
+    m = cat.motors["maxon_hej_90"]
+    assert m.gear_ratio is None and m.rotor_inertia is None and spec.parametric_missing(m) == []
+    a = actuation.from_motor(m, transmission=1.5, gains={"stiffness": 160.0, "damping": 5.0}, v_bus=48.0)
+    assert a.params["armature"] == pytest.approx(1.5**2 * 0.045) and a.complete
+    assert a.params["saturation_effort"] == pytest.approx(140.0 * 1.5 * 10.4 / (10.4 - 5.84))
+    j = spec.resolve_actuator("hip", {"motor": "maxon_hej_90", "gains": {"stiffness": 160.0, "damping": 5.0}},
+                              cat.motors, 0.0)
+    assert (j.armature, j.frictionloss, j.tau_cont) == (pytest.approx(0.045), 1.5, 75.0)
+    rs = cat.motors["robstride_04"]  # no published output values: rotor route and the Katz estimate, as before
+    assert rs.armature(1.5) == pytest.approx((1.5 * 9.0) ** 2 * 4.5e-4)
+    f = spec.resolve_actuator("hip", {"motor": "robstride_04"}, cat.motors, 0.0).frictionloss
+    assert f == pytest.approx(spec.frictionloss_estimate(rs))
+
+
+def test_parametric_model_names_what_a_motor_still_lacks():
+    bare = motors.Motor(name="x", tau_peak=10.0, tau_cont=5.0, vel_max=20.0, mass=1.0)
+    miss = spec.parametric_missing(bare)
+    assert miss == ["inertia_out (or gear_ratio and rotor_inertia)", "friction_out (or gear_ratio and eta_fwd)"]
+    with pytest.raises(ValueError, match="inertia_out"):
+        spec.resolve_actuator("hip", {"motor": "x"}, {"x": bare}, 0.0)
+    rotor = motors.Motor(name="y", tau_peak=10.0, tau_cont=5.0, vel_max=20.0, mass=1.0, gear_ratio=9.0,
+                         rotor_inertia=1e-4, eta_fwd=0.9)
+    assert spec.parametric_missing(rotor) == [] and rotor.armature() == pytest.approx(81e-4)
+    assert motors.Motor(name="z").armature() is None
 
 
 # --- mapping ------------------------------------------------------------------------------

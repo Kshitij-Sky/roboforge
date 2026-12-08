@@ -43,6 +43,8 @@ class Motor:
     vel_peak: float | None = None
     gear_ratio: float | None = None
     rotor_inertia: float | None = None
+    inertia_out: float | None = None
+    friction_out: float | None = None
     mass: float | None = None
     eta_fwd: float | None = None
     km2: float | None = None
@@ -51,6 +53,16 @@ class Motor:
     def missing(self, *names: str) -> list[str]:
         """The given fields that are blank."""
         return [n for n in names if getattr(self, n) is None]
+
+    def armature(self, transmission: float = 1.0) -> float | None:
+        """Reflected inertia at the joint: n^2 * inertia_out when the supplier publishes the total at its output,
+        else (n*N)^2 * J_rotor; None when neither is known."""
+        n = float(transmission)
+        if self.inertia_out is not None:
+            return n * n * self.inertia_out
+        if self.gear_ratio is not None and self.rotor_inertia is not None:
+            return (n * self.gear_ratio) ** 2 * self.rotor_inertia
+        return None
 
     def copper_loss(self, tau_out: float) -> float:
         """Copper loss (W) to hold ``tau_out`` at the output: P = (tau_out / (N*eta))^2 / km2."""

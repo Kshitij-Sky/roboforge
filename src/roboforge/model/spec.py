@@ -86,7 +86,18 @@ def frictionloss_estimate(m: Motor, transmission: float = 1.0) -> float:
     return (0.09 + 0.04 * tau_rotor) * (m.gear_ratio / 6.0) * (m.mass / 0.48) * transmission
 
 
-_PARAMETRIC_NEEDS = ("tau_peak", "tau_cont", "vel_max", "gear_ratio", "rotor_inertia", "mass", "eta_fwd")
+_PARAMETRIC_NEEDS = ("tau_peak", "tau_cont", "vel_max", "mass")
+
+
+def parametric_missing(m: Motor) -> list[str]:
+    """What the parametric model still needs from a motor: ratings and mass, an armature (inertia_out, or
+    gear_ratio and rotor_inertia) and a friction (friction_out, or gear_ratio and eta_fwd for the estimate)."""
+    miss = m.missing(*_PARAMETRIC_NEEDS)
+    if m.inertia_out is None and (miss_j := m.missing("gear_ratio", "rotor_inertia")):
+        miss.append(f"inertia_out (or {' and '.join(miss_j)})")
+    if m.friction_out is None and (miss_f := m.missing("gear_ratio", "eta_fwd")):
+        miss.append(f"friction_out (or {' and '.join(miss_f)})")
+    return miss
 
 
 def resolve_actuator(joint: str, cfg: dict, motors: dict[str, Motor], damping: float) -> JointActuator:
@@ -98,7 +109,7 @@ def resolve_actuator(joint: str, cfg: dict, motors: dict[str, Motor], damping: f
     if cfg.get("motor") not in motors:
         raise ValueError(f"joint '{joint}': motor '{cfg.get('motor')}' not in the motor catalog {sorted(motors)}")
     m = motors[cfg["motor"]]
-    if miss := m.missing(*_PARAMETRIC_NEEDS):
+    if miss := parametric_missing(m):
         raise ValueError(f"joint '{joint}': motor '{m.name}' is missing {miss}, needed by the parametric model")
     model = cfg.get("model", "dc_motor")
     if model not in ACTUATOR_MODELS:
@@ -111,9 +122,9 @@ def resolve_actuator(joint: str, cfg: dict, motors: dict[str, Motor], damping: f
         tau_peak=m.tau_peak * n,
         tau_cont=m.tau_cont * n,
         vel_max=m.vel_max / n,
-        armature=(n * m.gear_ratio) ** 2 * m.rotor_inertia,
+        armature=m.armature(n),
         damping=damping,
-        frictionloss=frictionloss_estimate(m, n),
+        frictionloss=m.friction_out * n if m.friction_out is not None else frictionloss_estimate(m, n),
         model=model,
         gains=cfg.get("gains"),
     )

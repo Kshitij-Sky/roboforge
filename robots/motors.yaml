@@ -32,6 +32,10 @@
 #                       line from tau_peak at stall to 0 at vel_max (the old, conservative reading).
 #   gear_ratio    -     built-in reduction N; armature = (transmission * N)^2 * rotor_inertia
 #   rotor_inertia kg.m2 rotor inertia J_rotor
+#   inertia_out   kg.m2 total reflected inertia at the output, when the supplier publishes it instead of
+#                       N and J_rotor; armature = transmission^2 * inertia_out (used first when set)
+#   friction_out  N.m   output friction the supplier publishes (e.g. backdriving torque, drive off); used
+#                       instead of the Katz [EST] friction estimate, which needs gear_ratio and eta_fwd
 #   mass          kg    whole motor
 #   eta_fwd       -     forward gearbox efficiency
 #   km2           W^-1.N2.m2  motor constant squared, Kt_rotor^2/(1.5 R_line) (= Kt^2/(3 R_phase), wye);
@@ -82,6 +86,76 @@ motors:
     # Max overload [3P]: 11 N.m rated, 17 N.m 200 s, 20 N.m 36 s, 25 N.m 18 s, 30 N.m 8 s, 36 N.m 4 s.
     # Not published: phase-current limit at speed, bearing radial-load rating (it will carry the
     # wheel load directly), IP rating, winding temperature limit.
+
+  # maxon High Efficiency Joints (Sky asked, 2026-12-08: compare with RobStride). Integrated joint: motor, gear,
+  # drive, output absolute encoder, EtherCAT 1 kHz; Swiss-made. All values at UDC 48 V and 25 C ambient unless
+  # stated. Not published: gear ratio, rotor inertia, gearbox efficiency, price. maxon publishes the total
+  # inertia at the joint and the backdriving torque instead, so armature and friction come from those.
+  # Torque-speed corner: the datasheet's short-time curve is concave (steep near no-load), our DC model is a
+  # straight line, so vel_peak is set to put that line through a listed 48 V operating point (conservative
+  # elsewhere on the curve). "Nominal" torque is rated: indefinitely, no forced air, free-space mounted, at
+  # 2 rad/s, 25 C -- the stated conditions RobStride's "rated" torque does not give.
+  # Sources: global.maxongroup.com/high-efficiency-joints (landing page); datasheets on global.maxongroup.com/hubfs/:
+  # Datasheet_HEJ_50_48_30_rev1.1.pdf, Datasheet_HEJ_70_48_60_rev1.2.pdf, Datasheet_HEJ_90_48_140_rev2.3.pdf
+  # (all Jun 2026). Where the landing-page table and a datasheet differ, the datasheet is used.
+  maxon_hej_90:
+    tau_peak: 140.0        # [3P] max joint torque, actively controlled and repetitive, ~4-5 s before thermal protection (180 N.m variant on request, no datasheet)
+    tau_cont: 75.0         # [3P] nominal, conditions above (54% of peak)
+    vel_max: 10.4          # [3P] max joint velocity at 48 V; 13.0 at 60 V = the 60 V no-load row (linear in voltage, as actuation.py assumes)
+    vel_max_at_v: 48.0     # [3P]
+    vel_peak: 5.84         # [3P] line through the listed 48 V point 6 rad/s / 135 N.m (140 N.m also listed at 5 rad/s); model gives 74 / 12 N.m at 8 / 10 rad/s vs listed 100 / 25
+    gear_ratio:            # not published
+    rotor_inertia:         # not published
+    inertia_out: 0.045     # [3P] total mechanical moment of inertia at the joint
+    friction_out: 1.5      # [3P] backdriving torque, system disabled, including joint seal: "< 1.5 N.m" (an upper bound)
+    mass: 2.006            # [3P] radial-connector version (axial 1.987 kg); ~108 mm dia x 90 mm
+    eta_fwd:               # not published (system efficiency only: best 86.1% in the motor quadrant)
+    km2:                   # not published as a motor constant; losses below
+    v_max: 60.0            # [3P] operating range 30-60 V (67 V transient max); 14S charged 58.8 V fits
+    # Total system loss at stall [3P]: 2.2 W idle, 24.2 W at 30 N.m, 92.0 W at 60, 172.9 W at 80, 664.1 W at 140.
+    # Continuous input current 8 A rms. Thermal [3P]: winding-housing 0.3 K/W, winding time constant 21 s; up to
+    # ~250 W dissipation with forced air (fan supply built in). Fatigue, joint impact / overtorque events [3P]:
+    # 12e6 at 180 N.m, 100e3 at 240, 1e3 at 320. Lifetime [3P]: 56,000 h at 30 N.m / 10 rad/s, 14,000 h at
+    # 60 N.m / 5 rad/s. IP67 rotating and under bending. Backlash 0.5 deg average. Torque sensing via current,
+    # < 1.5 N.m steady-state error. Cross-roller output bearing THK RA6008: C 5680 N, C0 8680 N.
+    # 0 to max speed in < 8 ms. Functional safety under development.
+  maxon_hej_70:
+    tau_peak: 63.0         # [3P] max joint torque, actively controlled and repetitive, ~1-2 s before thermal protection
+    tau_cont: 27.0         # [3P] nominal, conditions above (43% of peak)
+    vel_max: 17.8          # [3P] max joint velocity at 48 V; 22 at 60 V
+    vel_max_at_v: 48.0     # [3P]
+    vel_peak: 7.97         # [3P] line through the listed 48 V point 10 rad/s / 50 N.m; model gives 18 N.m at 15 rad/s vs listed 30
+    gear_ratio:            # not published
+    rotor_inertia:         # not published
+    inertia_out: 0.0112    # [3P] total mechanical moment of inertia at the joint, 112 kg.cm2
+    friction_out: 1.0      # [3P] backdriving torque, system disabled, including joint seal: "< 1.0 N.m"
+    mass: 1.04             # [3P] ~88 mm dia x 77 mm
+    eta_fwd:               # not published (system efficiency only: best 81.4% in the motor quadrant)
+    km2:                   # not published as a motor constant; losses below
+    v_max: 60.0            # [3P] operating range 30-60 V (67 V transient max)
+    # Total system loss at stall [3P]: 2.0 W idle, 7 W at 10 N.m, 22 at 20, 48 at 27, 90 at 40, 184 at 50, 392 at 60.
+    # Continuous input current 8 A rms. Thermal [3P]: winding-housing 0.38 K/W, winding time constant 12 s;
+    # ~50 W passive. Fatigue [3P]: 12e6 impacts at 38 N.m, 100e3 at 50, 1e3 at 67. Lifetime [3P]: > 56,000 h at
+    # 10 N.m / 22 rad/s and at 30 N.m / 5 rad/s. IP67. Backlash 0.5 deg. Bearing THK RA5008: C 5100 N, C0 7190 N.
+  maxon_hej_50:
+    tau_peak: 28.0         # [3P] max joint torque, ~1-2 s before thermal protection (the stall row lists 29 N.m; landing page 30)
+    tau_cont: 11.0         # [3P] nominal, conditions above (39% of peak)
+    vel_max: 21.0          # [3P] max joint velocity at 48 V; 26 at 60 V
+    vel_max_at_v: 48.0     # [3P]
+    vel_peak: 12.6         # [3P] line through the listed 48 V point 15 rad/s / 20 N.m (the 48 V map holds ~28 N.m to ~13 rad/s by eye); 3.3 N.m at 20 rad/s vs listed 5
+    gear_ratio:            # not published
+    rotor_inertia:         # not published
+    inertia_out: 0.0056    # [3P] total mechanical moment of inertia at the joint, 56 kg.cm2
+    friction_out: 0.8      # [3P] backdriving torque, system disabled, including joint seal: "< 0.8 N.m"
+    mass: 0.53             # [3P] ~71.5 mm dia x 65 mm (landing page 0.57 kg)
+    eta_fwd:               # not published (system efficiency only: best 74.1% in the motor quadrant)
+    km2:                   # not published as a motor constant; losses below
+    v_max: 60.0            # [3P] operating range 30-60 V (67 V transient max)
+    # Total system loss at stall [3P]: 2.0 W idle, 6 W at 5 N.m, 17 at 10, 36 at 15, 65 at 20, 184 at 29.
+    # Continuous input current 4.7 A rms. Thermal [3P]: winding-housing 1.4 K/W, winding time constant 15.9 s;
+    # ~36 W passive. Fatigue [3P]: 12e6 impacts at 23 N.m, 100e3 at 30, 1e3 at 40. Lifetime [3P]: > 56,000 h at
+    # 10 N.m / 22 rad/s and at 30 N.m / 5 rad/s. Default back cap is NOT sealed (IP67 cover on request).
+    # Bearing THK RAU4005: C 2140 N, C0 2740 N.
 
 # --- Joint actuator presets ----------------------------------------------------
 # Copied field-for-field from robot_lab v3.0.0 (third_party/robot_lab, Apache-2.0),
