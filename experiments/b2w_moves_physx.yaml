@@ -5,6 +5,6 @@ description: B2-W six basic movements on a plane, from scratch, PhysX (reference
 task: RoboForge-Velocity-Moves-unitree_b2w-v0
 physics: ovphysx
 num_envs: 4096
-max_iterations: 3000
+max_iterations: 6000
 seed: 42
 overrides: {}
