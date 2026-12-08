@@ -114,6 +114,58 @@ reference the gates compare against). We stop subclassing robot-specific environ
 
 Not started; this is the plan Sky asked for. S1-S4 train nothing.
 
+## v1 training readiness (2026-12-08)
+
+Sky 2026-12-08: the B2-W experiments are done (both split tasks a success for what they were taught;
+master D-015); next is our own quadruped. What blocks it, checked today.
+
+**v1 is already in the sim**, at fidelity M0. It is the `D:\Robots` v1.1 parametric design:
+- the same numbers as `quad_platform/sim/params/v1.yaml`: thigh 0.28 m, calf 0.18 m, wheel radius 0.100 m,
+  same link masses; 64.944 kg `[WB]`.
+- `rf check`: ready to train, 0 blockers, 6 gaps (rotor inertias and gains `[EST]`, no latency, no
+  sensors, M0) `[MEAS]`.
+- Stand gate on ovphysx: tilt 1.31°, height loss 0.20 cm, base 0.434 m, pass `[MEAS]`; the same as on
+  2026-12-03.
+- It trains today, but only on `RoboForge-Velocity-{Flat,Rough}-v1_wheeled_quad-v0`: robot_lab's B2-W
+  rewards with our robot, the task that backed off risers. None of our behaviour terms (movement,
+  climb, the split tasks) reach it.
+
+**Blockers to train v1 on our behaviours** (flat + rough, stairs). Code only, no training:
+
+| # | Blocker | Where | Fix |
+|---|---|---|---|
+| 1 | The behaviour tasks subclass robot_lab's `UnitreeB2WRoughEnvCfg`: the B2-W asset, actuators and stance come with it | `tasks/locomotion/stairs.py` | S3: `WheeledQuadEnvCfg` composed from a robot profile |
+| 2 | B2-W body and joint names hard-coded: `{FL,..}_foot`, `_foot_joint`; v1 has `_wheel`, `_wheel_joint` | `movement.py`, `stair_climb.py`, `stair_stepping.py` | S1/S4: names from the profile |
+| 3 | B2-W constants: wheel effort 20 N·m (`WHEEL_TAU_MAX`; v1's RS06 36 N·m `[3P]`), step cap 0.15 m (`STEP_CAP_M`, set for 0.70 m legs), hold yaw arm 0.3 m (half B2-W's wheelbase), stand pose | `movement.py`, `stairs.py` | S1/S4: scaled from the profile |
+| 4 | Terrain sized for B2-W. v1 reach 0.46 m `[WB]` vs B2-W 0.70 m `[URDF]`; wheel radius 0.100 vs 0.113 m. The new 0.15–0.25 m risers are 33–54% of v1's reach, the same share as 0.23–0.38 m on B2-W `[EST]`. The rough top (0.24 m) is 2.4 v1 wheel radii (2.1 on B2-W) | `terrains.py` | Sky's call before v1's first stairs run (the plan's layer 3 scales terrain by leg length) |
+| 5 | Sky's stair stance: front legs pitched forward so the wheels meet a face before the body does | new | a stance target in the stairs module; not designed yet |
+| 6 | The converted v1 has not had Sky's visual check (P1.4 gate, master board 7) | Sky | `uv run rf inspect v1_wheeled_quad` |
+
+**Order:** the pipeline plan without the A2-W steps.
+1. S1: `rf build` writes `profile.json`.
+2. S3: `WheeledQuadEnvCfg`. Gates: B2-W through it equals today's robot_lab task (0 differences, as P1.3);
+   v1 spawns and stands.
+3. S4: port movement, climb, flat + rough and stairs-only onto the profile. Gates: B2-W versions equal
+   today's configs; v1 versions build.
+4. First v1 run, on Sky's go. Expect ~10 h per 10 000 iterations locally (B2-W: 9.8–11.6 h `[MEAS]`).
+
+Recommendation: drop S2/S5 (A2-W). They need a D-007 exception, and the B2-W reference already gates
+the composition. Sky's call.
+
+**Gaps that do not block training, but block trusting v1's numbers:**
+- Masses and inertias are M0: lumped or section estimates; 19 of 38 `robot.yaml` numbers are `[EST]`.
+  M1 needs the SolidWorks export: N4 (SolidWorks version) is unanswered, the P1.C conventions are not
+  agreed, and the P1.6 importer is not built.
+- Actuators (P3 ⬜):
+  - rotor inertias `[EST]` (armature rests on them), friction and damping `[EST]`, no latency;
+  - no continuous or thermal limit: the knee's 300 N·m peak is available indefinitely in the sim
+    against 60 N·m continuous `[3P]`. G4.2 requires the thermal state never to saturate, so P3's
+    thermal model gates G4.2.
+- Model validation (P2 ⬜): G2.1–G2.3; the wheel roll test is master board 4.
+- Sensors (P1.5 ⬜): blind only. That is enough for these two tasks (both B2-W policies were blind);
+  perceptive stairs need P1.5 and P6 (N5, camera).
+- Hardware candidates need ≥ M3 (D-004).
+
 ## Robot contract
 
 Implemented and enforced in [`src/roboforge/model/contract.py`](../src/roboforge/model/contract.py):

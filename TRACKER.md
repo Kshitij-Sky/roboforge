@@ -53,7 +53,9 @@ description pipeline (P1) has started.
   climbed per episode `[MEAS]`; the curriculum row is not climbing. Folder in the Recycle Bin (Sky).
   Split into two tasks, ready to train: flat + rough (`b2w_flatrough_physx`: 10 x 10 grid, 1 tile in 5
   flat and scattered, the rough field's top rising 0.04 -> 0.24 m by row, bump spacing per tile) and stairs only (`b2w_stairsonly_physx`: tall stairs, one
-  riser per staircase, v2's climb settings).
+  riser per staircase, v2's climb settings). Both trained 10 000 iterations (2026-12-08). Sky: a success for what
+  they were taught, the terrains too extreme (risers to 0.40 m `[MEAS]`). B2-W experiments closed (D-015); next
+  is v1.
 - P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
   done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
 - Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
@@ -71,8 +73,9 @@ description pipeline (P1) has started.
 | 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
 | 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | Sky | **Split tasks** (Sky 2026-12-07; no outer border, out of bounds 1.0 m inside the grid edge): **`b2w_flatrough_physx` finished** (`20261207-145621`, `model_9999` at 00:48 on 12-08; plateaued from ~3000: upright and tracking at v2's level, rough row ~4.2–4.3 ≈ 0.12–0.13 m top `[EST]`, flat speed ratio 0.43 vs v2's 0.65 `[MEAS]`); **`b2w_stairsonly_physx` finished** (`20261208-004914`, `model_9999` at 12:26 on 12-08; broke out at ~3500, plateaued at row ~7 from ~6000, above the climb run's ~6.3–6.5; tracks commands worse than the climb run; not yet gauged with `rf climb`). **Sky's verdict (playback 2026-12-08): both a success for what they were taught; the terrains were too extreme.** Sideways commands were sent to both; flatrough never strafes, stairs-only only slides sideways, erratically, near the 1 m/s top of the range, and drives at 1.1–1.6 m/s on the flat whatever the command `[MEAS]`. Flatrough: a search-and-rescue candidate. Next for stairs (Sky): realistic staircase sizes (the grid's risers reach 0.40 m `[MEAS]`; building code max 0.197 m `[3P]`), a stair stance with the front legs pitched forward, and a separate obstacle-scaling policy. Stair gauge: `uv run rf climb <run>` (whole flights per riser, up and down; `model_15300`: 100% up to 0.40 m, no descent; `model_17300`: no climbing from 0.19 m, descends to 0.28 m `[MEAS]`). The fine-tune `b2w_allterrain_v1_physx` (from 17300) stays the fallback. A2-W: the plan and Sky's D-007 decision are in robots | [experiments](experiments/TRACKER.md#experiments) · [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 8 | — | (closed 2026-12-08: B2-W split tasks finished; Sky: both a success, the terrains too extreme; B2-W experiments closed, D-015; flatrough kept for rubble; stair risers now 0.15–0.25 m) | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
+| 10 | Sky | **v1 next** (Sky 2026-12-08): blockers and order in robots. To decide: start S1–S4 (robot profile, generic wheeled-quad task, behaviours ported; trains nothing); v1's riser range and rough top (legs 0.46 m vs B2-W 0.70 m); the stair stance | [robots](robots/TRACKER.md#v1-training-readiness-2026-12-08) |
 
 ## Status board
 
@@ -144,6 +147,12 @@ change is merged only if it wins on the benchmark protocol.
 
 Dated, newest first. A decided entry is never edited; it is superseded by a new one.
 
+- **D-015 (2026-12-08)** B2-W experiments closed (Sky). Both split tasks were a success for what they
+  were taught; the terrains were too extreme. `b2w_flatrough_physx` stays as it is, as the rubble and
+  very-rough-ground navigation policy. Stair risers are 0.15–0.25 m by row (`terrains.STAIR_RISER_M`;
+  Sky: real stairs average ~0.17 m and stay under ~0.20 m; code maxima found reach 0.22–0.23 m `[3P]`);
+  `rf climb` keeps 0.10–0.40 m (`GAUGE_RISER_M`). Next: our own quadruped, v1, through a robot-generic
+  task layer (robots: v1 training readiness).
 - **D-014 (2026-11-16)** *Supersedes D-002's "canonical MJCF".* Isaac Lab always simulates
   USD, which it converts from a URDF at launch. robot_lab trains every robot from URDF, with
   actuators in Python `ArticulationCfg`s; no Isaac Lab or robot_lab task uses `MjcfFileCfg`.
