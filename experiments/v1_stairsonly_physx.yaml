@@ -1,0 +1,16 @@
+# v1 stairs only, from scratch, PhysX (Sky 2026-12-08), after v1_moves_physx: v1's first stair-climbing run.
+# b2w_stairsonly_physx's task with v1 swapped in (tasks/locomotion/generic.py, StairsOnly): the same rewards
+# (robot_lab's B2-W rough set, the diagonal climb terms, descent paid like climbing, progress along the intended
+# heading, pay capped at the commanded speed, penalty gate off), the same grid (stairs up and down as a
+# checkerboard, one riser height per staircase, 0.30 m treads, no outer border) with the realistic risers
+# (terrains.STAIR_RISER_M: 0.15-0.25 m by curriculum row; the B2-W run had 0.10-0.40 m). One change of
+# behaviour target: the stair stance as the default pose (model/stance.py): front legs pitched 9.3 deg forward
+# so the front wheels lead the body by one wheel radius (0.100 m; 0.045 m in the stand pose), rear legs and
+# base height unchanged. Budget, seed and envs as b2w_stairsonly_physx.
+description: v1 stairs only from scratch (realistic risers, front-pitched stair stance, B2-W stairs-only rewards), PhysX
+task: RoboForge-Velocity-StairsOnly-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

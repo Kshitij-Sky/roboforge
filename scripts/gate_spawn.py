@@ -228,9 +228,11 @@ def _report_stance(env, robot, when: str, load: bool = True) -> None:
     from isaaclab.utils.math import quat_apply_inverse
 
     from roboforge.isaac_session import as_torch
+    from roboforge.tasks.locomotion.stair_climb import wheel_bodies
 
-    feet = [n for n in ("FL_foot", "FR_foot", "RL_foot", "RR_foot") if n in robot.body_names]
-    if len(feet) != 4:
+    try:  # FL, FR, RL, RR: the task's foot_link_name (B2-W '.*_foot', v1 '.*_wheel')
+        feet = wheel_bodies(robot.body_names, getattr(env.cfg, "foot_link_name", ".*_foot"))
+    except ValueError:
         return
     ids = [robot.body_names.index(n) for n in feet]
     root = as_torch(robot.data.root_pos_w)[:, None]

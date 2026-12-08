@@ -135,10 +135,10 @@ master D-015); next is our own quadruped. What blocks it, checked today.
 | # | Blocker | Where | Fix |
 |---|---|---|---|
 | 1 | The behaviour tasks subclass robot_lab's `UnitreeB2WRoughEnvCfg`: the B2-W asset, actuators and stance come with it | `tasks/locomotion/stairs.py` | S3: `WheeledQuadEnvCfg` composed from a robot profile |
-| 2 | B2-W body and joint names hard-coded: `{FL,..}_foot`, `_foot_joint`; v1 has `_wheel`, `_wheel_joint` | `movement.py`, `stair_climb.py`, `stair_stepping.py` | S1/S4: names from the profile |
+| 2 | B2-W body and joint names hard-coded: `{FL,..}_foot`, `_foot_joint`; v1 has `_wheel`, `_wheel_joint` | `movement.py`, `stair_climb.py`, `stair_stepping.py` | S1/S4: names from the profile **Climb terms, `rf climb`, `gate_spawn.py`: ✅ 2026-12-08** (`stair_climb.wheel_bodies`, from the task's `foot_link_name`); `movement.py` and `stair_stepping.py` still hard-code them |
 | 3 | B2-W constants: wheel effort 20 N·m (`WHEEL_TAU_MAX`; v1's RS06 36 N·m `[3P]`), step cap 0.15 m (`STEP_CAP_M`, set for 0.70 m legs), hold yaw arm 0.3 m (half B2-W's wheelbase), stand pose | `movement.py`, `stairs.py` | S1/S4: scaled from the profile |
-| 4 | Terrain sized for B2-W. v1 reach 0.46 m `[WB]` vs B2-W 0.70 m `[URDF]`; wheel radius 0.100 vs 0.113 m. The new 0.15–0.25 m risers are 33–54% of v1's reach, the same share as 0.23–0.38 m on B2-W `[EST]`. The rough top (0.24 m) is 2.4 v1 wheel radii (2.1 on B2-W) | `terrains.py` | Sky's call before v1's first stairs run (the plan's layer 3 scales terrain by leg length) |
-| 5 | Sky's stair stance: front legs pitched forward so the wheels meet a face before the body does | new | a stance target in the stairs module; not designed yet |
+| 4 | Terrain sized for B2-W. v1 reach 0.46 m `[WB]` vs B2-W 0.70 m `[URDF]`; wheel radius 0.100 vs 0.113 m. The new 0.15–0.25 m risers are 33–54% of v1's reach, the same share as 0.23–0.38 m on B2-W `[EST]`. The rough top (0.24 m) is 2.4 v1 wheel radii (2.1 on B2-W) | `terrains.py` | Sky's call before v1's first stairs run (the plan's layer 3 scales terrain by leg length) **✅ Sky 2026-12-08: the realistic risers, 0.15–0.25 m, not scaled by leg length** (`v1_stairsonly_physx`) |
+| 5 | Sky's stair stance: front legs pitched forward so the wheels meet a face before the body does | new | a stance target in the stairs module; not designed yet **✅ 2026-12-08** `model/stance.py`: front wheel centre under the body's front-most point (abduction housing, +0.335 m), 9.3° front thigh pitch, lead 0.045 → 0.100 m `[WB]` |
 | 6 | The converted v1 has not had Sky's visual check (P1.4 gate, master board 7) | Sky | `uv run rf inspect v1_wheeled_quad` |
 
 **Order:** the pipeline plan without the A2-W steps.
@@ -473,6 +473,8 @@ Loads are `[MEAS]` in the sim on newton_mjwarp, 2026-12-03, at the estimated gai
 - Friction and damping are `[EST]` placeholders until bench data.
 
 ## Done
+
+- 2026-12-08 v1 stairs-only task ready (Sky): b2w_stairsonly_physx on v1 through the generic layer, realistic risers, the front-pitched stair stance (`model/stance.py`); readiness blockers 4 and 5 closed, 2 closed for the climb terms. On PhysX the stance holds (front wheels +0.335 m, front pair 43.8% vs 48.0% in the stand pose) `[MEAS]`. Experiment `v1_stairsonly_physx` waits for Sky's go. Tests 183.
 
 - 2026-12-08 maxon HEJ 50 / 70 / 90 in the motor catalog (Sky); new optional fields `inertia_out` and
   `friction_out` for suppliers that publish the joint-side values; CPU what-if on v1 (catalog section). Tests 176.

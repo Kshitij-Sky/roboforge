@@ -161,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         terrain.terrain_types[:] = col
         terrain.env_origins[:] = terrain.terrain_origins[row, col]
         centre = terrain.terrain_origins[row, col][:, :2]
-        wheel_ids = robot.find_bodies([f"{w}_foot" for w in WHEELS], preserve_order=True)[0]
+        from roboforge.tasks.locomotion.stair_climb import wheel_bodies  # after the session: imports Isaac Lab
+        feet = wheel_bodies(robot.body_names, getattr(u.cfg, "foot_link_name", ".*_foot"))
+        wheel_ids = robot.find_bodies(feet, preserve_order=True)[0]
         term = u.command_manager.get_term("base_velocity")
 
         def pin():

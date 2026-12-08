@@ -80,6 +80,7 @@ measures what the terms see.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 import torch
@@ -284,18 +285,33 @@ def riser_caps(gen_cfg) -> list[float]:
 
 # --------------------------------------------------------------------------- env glue
 
+def wheel_bodies(body_names, regex: str = ".*_foot") -> list[str]:
+    """The wheel bodies, one per leg in WHEELS order: the bodies matching the task's foot_link_name (robot_lab's
+    B2-W: '.*_foot'; the generic tasks: the package's wheel links, e.g. v1's '.*_wheel')."""
+    hits = [n for n in body_names if re.fullmatch(regex, n)]
+    out = []
+    for w in WHEELS:
+        m = [n for n in hits if n.startswith(f"{w}_")]
+        if len(m) != 1:
+            raise ValueError(f"wheel of leg {w}: {len(m)} bodies match {regex!r} ({m})")
+        out.append(m[0])
+    return out
+
+
 class ClimbState:
     """Per-env state shared by the climb terms, advanced once per env step (first term to ask)."""
 
     def __init__(self, env, command_name: str = "base_velocity"):
         robot = env.scene["robot"]
         sensor = env.scene.sensors["contact_forces"]
-        feet = [f"{w}_foot" for w in WHEELS]
+        feet = wheel_bodies(robot.body_names, getattr(env.cfg, "foot_link_name", ".*_foot"))
         self.command_name = command_name
         self.body_ids = robot.find_bodies(feet, preserve_order=True)[0]
         self.sensor_ids = sensor.find_bodies(feet, preserve_order=True)[0]
+        wheel_j = set(getattr(env.cfg, "wheel_joint_names", None)
+                      or [n for n in robot.joint_names if n.endswith("_foot_joint")])
         self.joint_leg = {j: WHEELS.index(n[:2]) for j, n in enumerate(robot.joint_names)
-                          if n[:2] in WHEELS and not n.endswith("_foot_joint")}
+                          if n[:2] in WHEELS and n not in wheel_j}
         self.dt = env.step_dt
         n = env.num_envs
         self.climb = Climb.zeros(n, device=env.device)

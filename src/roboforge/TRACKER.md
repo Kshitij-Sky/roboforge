@@ -82,6 +82,8 @@ the master tracker.
 
 ## Done
 
+- 2026-12-08 v1 stairs-only task (Sky): `model/stance.py` (stair stance: front wheel centre under the body's front-most collision point by IK at the stand hip height; the body front from the URDF's base and abduction-link collisions, primitive shapes only); `model/urdf.py` reads collision and visual origins (`Geometry.xyz`, `.rpy`); `tasks/locomotion/stairs.stairs_only` (b2w_stairsonly_physx's changes on any robot_lab rough cfg) and `STAIRS_ONLY_FLAGS`; `generic.py` StairsOnly for parametric packages (`RoboForge-Velocity-StairsOnly-v1_wheeled_quad-v0`); `stair_climb.wheel_bodies`: the climb terms, `rf climb` and `scripts/gate_spawn.py` find the wheels from the task's `foot_link_name` (B2-W's `_foot` names were hard-coded; B2-W unchanged, tests). Tests 183.
+
 - 2026-12-08 `model/motors.py`: optional `inertia_out` / `friction_out` (joint-side values a supplier publishes instead of N and J_rotor) and `Motor.armature(n)`; `spec.parametric_missing` accepts either route; `actuation`, `inspection` and `rf motors` follow (maxon HEJ, robots tracker).
 - 2026-12-08 Robot profile (`model/profile.py`, written by `rf build`); six-move task (`tasks/locomotion/moves.py`,
   `RoboForge-Velocity-Moves-<robot>-v0`); per-motor torque record in `rf play` (`torque_record.py`). Smoke test

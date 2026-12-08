@@ -27,6 +27,8 @@ class Geometry:
     mesh: str | None = None        # filename as written in the URDF
     path: Path | None = None       # resolved mesh path (None if unresolvable)
     params: dict = field(default_factory=dict)
+    xyz: tuple[float, float, float] = (0.0, 0.0, 0.0)  # origin in the link frame
+    rpy: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 
 @dataclass
@@ -112,11 +114,14 @@ def _geometry(el: ET.Element, urdf_path: Path) -> Geometry:
     if g is None or len(g) == 0:
         return Geometry(kind="?")
     shape = g[0]
+    o = el.find("origin")
+    pose = {"xyz": _floats(o.get("xyz") if o is not None else None, 3),
+            "rpy": _floats(o.get("rpy") if o is not None else None, 3)}
     if shape.tag == "mesh":
         fn = shape.get("filename", "")
         return Geometry(kind="mesh", mesh=fn, path=resolve_mesh(fn, urdf_path),
-                        params={"scale": _floats(shape.get("scale"), 3, 1.0)})
-    return Geometry(kind=shape.tag, params={k: v for k, v in shape.attrib.items()})
+                        params={"scale": _floats(shape.get("scale"), 3, 1.0)}, **pose)
+    return Geometry(kind=shape.tag, params={k: v for k, v in shape.attrib.items()}, **pose)
 
 
 def load(path: str | Path) -> Urdf:

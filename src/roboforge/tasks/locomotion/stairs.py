@@ -307,6 +307,30 @@ class B2WStairsOnlyEnvCfg(B2WStairsClimbEnvCfg):
         terrains.no_outer_border(self)  # Sky 2026-12-07: outside the grid is out of bounds
 
 
+# The stairs-only task for any robot (generic.py, RoboForge-Velocity-StairsOnly-<robot>-v0; Sky 2026-12-08: v1's
+# stairs run, "the rewards the same way we had for the B2W" in b2w_stairsonly_physx). Read by stair_climb.ClimbState;
+# generic.py sets them as env cfg fields, so they are saved in the run's params/env.yaml.
+STAIRS_ONLY_FLAGS = {"climb_intended_heading": True, "climb_speed_cap": True, "penalty_upright_gate": False}
+
+
+def stairs_only(cfg) -> None:
+    """B2WStairsOnlyEnvCfg's changes on a robot_lab rough task cfg with any robot swapped in: the stairs_tall grid
+    (stairs up and down as a checkerboard, risers terrains.STAIR_RISER_M by curriculum row, 0.30 m treads), the
+    diagonal climb terms, descent paid like climbing, no outer border. With STAIRS_ONLY_FLAGS on the cfg the
+    rewards are b2w_stairsonly_physx's (tests/test_stairs_v1.py). Call before robot_lab's zero-weight pruning.
+
+    Not carried over: the behaviour log (movement.behaviour_log). It reads movement.MoveState, which only a
+    movement term creates, and the stairs-only task has none: b2w_stairsonly_physx logged no Curriculum/behaviour
+    scalar [MEAS, its TensorBoard]. It changes no reward.
+    """
+    from isaaclab.managers import RewardTermCfg as RewTerm
+
+    cfg.scene.terrain.terrain_generator = terrains.training_generator("stairs_tall")  # start rows: robot_lab's
+    stair_climb.add_terms(cfg)
+    cfg.rewards.stair_descend = RewTerm(func=stair_climb.stair_descend, weight=ALL_DESCEND_WEIGHT)
+    terrains.no_outer_border(cfg)
+
+
 @configclass
 class B2WStairsPerceptiveEnvCfg(B2WStairsEnvCfg):
     def __post_init__(self):
