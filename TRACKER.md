@@ -75,7 +75,7 @@ description pipeline (P1) has started.
 | 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
 | 8 | — | (closed 2026-12-08: B2-W split tasks finished; Sky: both a success, the terrains too extreme; B2-W experiments closed, D-015; flatrough kept for rubble; stair risers now 0.15–0.25 m) | [experiments](experiments/TRACKER.md#experiments) |
 | 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
-| 10 | Sky | **v1 first task ready (2026-12-08):** hip and thigh now 180 N·m (RS04 × 1.5, Sky); six basic movements on a plane, `v1_moves_physx` + `b2w_moves_physx` as its reference (same task, same settings); live per-motor torque in `rf play`. Waiting for Sky's go to train. Robot profile (S1) done. Later: S3–S4 (behaviours ported); v1's riser range and rough top (legs 0.46 m vs B2-W 0.70 m); the stair stance | [robots](robots/TRACKER.md#v1-training-readiness-2026-12-08) |
+| 10 | Sky | **v1 first task ready (2026-12-08):** hip and thigh now 180 N·m (RS04 × 1.5, Sky); six basic movements on a plane, `v1_moves_physx` + `b2w_moves_physx` as its reference (same task, same settings); live per-motor torque in `rf play`. `v1_moves_physx` trained to 6000 (Sky's go) and plateaued: every move tracked at 0.95–0.99 of command, unwanted yaw ~9°/s left, no resume; next Sky's visual check, then `b2w_moves_physx` on Sky's go. Robot profile (S1) done. Later: S3–S4 (behaviours ported); v1's riser range and rough top (legs 0.46 m vs B2-W 0.70 m); the stair stance | [robots](robots/TRACKER.md#v1-training-readiness-2026-12-08) |
 
 ## Status board
 
@@ -250,6 +250,8 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
    docstrings or the README.
 
 ## Done log
+
+- **2026-12-08** `v1_moves_physx` finished at 6000 and plateaued (no resume): moves tracked at 0.95–0.99, unwanted yaw ~9°/s (experiments).
 
 - **2026-12-08** maxon HEJ 50 / 70 / 90 in the motor catalog and a v1 what-if (robots); v1 six-move run read at 500 (experiments).
 
