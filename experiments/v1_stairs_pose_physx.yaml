@@ -1,0 +1,15 @@
+# v1 stairs with the stance held, the six moves, and a stop at zero command; from scratch, PhysX (Sky 2026-12-09).
+# After Sky's playback of v1_stairsonly_physx: it climbed in a low, splayed crawl once given a command, yawed
+# poorly, and never stopped at zero command (scripts/posture_probe.py measured all three: experiments tracker).
+# Task: tasks/locomotion/generic.py StairsPose = StairsOnly (v1_stairsonly_physx's grid, risers 0.15-0.25 m, stair
+# stance, its 23 reward terms) + tasks/locomotion/pose.py: the six-move command (stand 1/7, held yaw rates),
+# robot_lab's base_height_l2 on the 1.6 x 1.0 m height scan (target 0.42 m, weight -100), hip splay L1 (weight -1,
+# never exempt), stand_still_motion at zero command (weight -3). Blind actor, as before (Sky: the fallback when
+# vision fails). Budget, seed and envs as v1_stairsonly_physx.
+description: v1 stairs from scratch, stance and height held, six moves, stop at zero command, PhysX
+task: RoboForge-Velocity-StairsPose-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 10000
+seed: 42
+overrides: {}

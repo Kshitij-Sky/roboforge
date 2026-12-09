@@ -1,5 +1,5 @@
 """Generic wheeled-quadruped velocity tasks for any robot package: RoboForge-Velocity-{Flat,Rough,Moves}-<robot>-v0,
-and RoboForge-Velocity-StairsOnly-<robot>-v0 for parametric packages (v1).
+and RoboForge-Velocity-{StairsOnly,StairsPose}-<robot>-v0 for parametric packages (v1).
 
 robot_lab's B2-W task (rewards, observations, terrain, curriculum) with the robot swapped for
 our package: ``robot_cfg.articulation_cfg(robot)`` and the names from the built URDF
@@ -11,6 +11,8 @@ the climb terms, descent pay, no outer border, STAIRS_ONLY_FLAGS) and the stair 
 the stand pose). The default pose is the zero of the leg actions and joint observations, the reset pose and the
 posture penalties' target, so the mirror penalty compares deviations from it (stairs.joint_mirror_about_default,
 as B2-W's Reach task): robot_lab's compares raw angles and would pay the front legs back to the rear legs' angles.
+StairsPose (Sky 2026-12-09) = StairsOnly + pose.apply: the six-move command, the body height held, the hip splay
+penalised, motion at zero command penalised (pose.py).
 
 Classes are created per package when this module is imported (at environment creation, after
 roboforge.compat), and registered by name from ``__init__`` without importing robot_lab.
@@ -36,13 +38,15 @@ from roboforge import terrains
 from roboforge.model.build import robot_names
 from roboforge.model.package import list_packages, load_package
 from roboforge.robot_cfg import articulation_cfg
-from roboforge.tasks.locomotion import moves, stairs
+from roboforge.tasks.locomotion import moves, pose, stairs
 
 TERRAINS = {"Flat": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),
             "Rough": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),
             "Moves": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),  # + moves.apply
-            "StairsOnly": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}  # + stairs.stairs_only, stance
-PARAMETRIC_ONLY = ("StairsOnly",)  # the stair stance is computed from the parametric spec (model/stance.py)
+            "StairsOnly": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),  # + stairs.stairs_only, stance
+            "StairsPose": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}  # StairsOnly + pose.apply
+PARAMETRIC_ONLY = ("StairsOnly", "StairsPose")  # stair stance from the parametric spec (model/stance.py)
+STAIRS = ("StairsOnly", "StairsPose")
 
 
 def wheeled_packages() -> list[str]:
@@ -81,17 +85,19 @@ def _make(robot: str, terrain: str):
             self.rewards.feet_gait.params["synced_feet_pair_names"] = ((fl, rr), (fr, rl))
         if terrain == "Moves":
             moves.apply(self)
-        if terrain == "StairsOnly":
+        if terrain in STAIRS:
             from roboforge.model.stance import stair_stance
 
             stairs.stairs_only(self)
             r = self.scene.robot  # a new InitialStateCfg, as stairs.B2WStairsReachEnvCfg
             r.init_state = dataclasses.replace(r.init_state, joint_pos=dict(stair_stance(robot)["joint_pos"]))
             self.rewards.joint_mirror.func = stairs.joint_mirror_about_default
+        if terrain == "StairsPose":
+            pose.apply(self, [j for j in n.leg_joints if j.endswith("_hip_joint")])
         if type(self).__name__ == env_name:
             self.disable_zero_weight_rewards()
 
-    flags = stairs.STAIRS_ONLY_FLAGS if terrain == "StairsOnly" else {}
+    flags = stairs.STAIRS_ONLY_FLAGS if terrain in STAIRS else {}
     env_cls = type(env_name, (base_env,), {
         "__module__": __name__,
         "__annotations__": {"base_link_name": str, "foot_link_name": str, "leg_joint_names": list,
