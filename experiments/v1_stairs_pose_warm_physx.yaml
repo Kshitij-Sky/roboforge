@@ -1,0 +1,24 @@
+# v1 stairs with the stance held, warm-started from a v1_stairsonly_physx checkpoint that climbs (Sky 2026-12-09:
+# "If it doesn't learn to climb by 2000 stop the run, delete the log, fix the problems and start retraining").
+# v1_stairs_pose_physx from scratch never found climbing: climb on up flights flat at ~0.24 m/min from iteration 200
+# to 2000 while v1_stairsonly_physx rose to 13.5 by 1400 (experiments tracker). Leading cause: an exploration
+# barrier. The crouched, splayed first attempts at a riser now cost height and hip-splay penalty before any climb pay
+# arrives. Fix 1: start from a policy that already climbs, so the posture terms reshape a climbing gait instead of
+# preventing one from forming. Checkpoint chosen from v1_stairsonly_physx's logs (Sky: "decide which one has best
+# rewards and behaviour"): model_1900, where its terrain curriculum first reached its plateau (level 6.08; it stays
+# 6.0-6.1 to the end, i.e. every riser height crossed) with the least crouch (joint_pos_penalty -1.30; -1.52 at 8000),
+# the best yaw and speed tracking (error 0.64 rad/s, 0.69 m/s; 0.84, 0.92 at 8000), less action noise (std 2.25;
+# 2.74), fewer robots out of bounds (10%; 16%) and a steady value loss (0.68; 1.1-2.5 around 8000). model_8000 climbs
+# 1.9x faster (34 against 18 m/min on up flights): the fallback if this start loses climbing. Not v1_moves_physx: it
+# has never climbed (the blocker), its critic has no height scan (value net shape differs) and its default pose is the
+# stand pose, not the stair stance. Fix 2 (task): the terrain curriculum judges each robot on the travel its episode's
+# commands asked for (moves.terrain_levels_moves); Isaac Lab's never demoted after a yaw or stand move. Same task,
+# envs and seed as v1_stairs_pose_physx; 6000 iterations (1900 -> 7900).
+description: v1 stairs, stance and height held, six moves, stop at zero command; warm start from v1_stairsonly model_1900, PhysX
+task: RoboForge-Velocity-StairsPose-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 6000
+seed: 42
+init_from: v1_stairsonly_physx/20261208-233954:1900
+overrides: {}

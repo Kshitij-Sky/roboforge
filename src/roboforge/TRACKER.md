@@ -82,6 +82,8 @@ the master tracker.
 
 ## Done
 
+- 2026-12-09 `moves.terrain_levels_moves` (StairsPose's terrain curriculum): the six-move command accumulates each episode's commanded travel and the travel achieved along it (`travel_step`), and a robot is demoted below half of it (`level_moves`); Isaac Lab's read only the command at the reset and never demoted after a yaw or stand move. Tests: 191.
+
 - 2026-12-09 v1 stairs with the stance held (Sky): `tasks/locomotion/pose.py` (`apply`: the six-move command, robot_lab's `base_height_l2` on the 1.6 x 1.0 m height scan at 0.42 m, `hip_splay_l1` never exempt, `stand_still_motion` at zero command; pure `still_motion` and `upright_scale` tested), `generic.py` StairsPose (StairsOnly + pose.apply, parametric only), registered for v1; `scripts/posture_probe.py` (height above the scan mean, |dq| by joint group, drift after a stop and from launch). Tests: 188.
 
 - 2026-12-08 v1 stairs-only task (Sky): `model/stance.py` (stair stance: front wheel centre under the body's front-most collision point by IK at the stand hip height; the body front from the URDF's base and abduction-link collisions, primitive shapes only); `model/urdf.py` reads collision and visual origins (`Geometry.xyz`, `.rpy`); `tasks/locomotion/stairs.stairs_only` (b2w_stairsonly_physx's changes on any robot_lab rough cfg) and `STAIRS_ONLY_FLAGS`; `generic.py` StairsOnly for parametric packages (`RoboForge-Velocity-StairsOnly-v1_wheeled_quad-v0`); `stair_climb.wheel_bodies`: the climb terms, `rf climb` and `scripts/gate_spawn.py` find the wheels from the task's `foot_link_name` (B2-W's `_foot` names were hard-coded; B2-W unchanged, tests). Tests 183.

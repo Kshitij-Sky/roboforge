@@ -11,7 +11,8 @@ on flat ground the base sits 0.41-0.42 m above the height-scan mean with the hip
 default pose; moving at 0.5 m/s on the same flat ground, 0.24-0.28 m with the hips 0.59-0.64 rad out. Stopped on
 a flight it travelled another 3.0-4.3 m; at zero command from launch it circled at ~0.3 m/s and ~0.4 rad/s.
 
-apply() makes four changes, each aimed at one measured behaviour with its own read-out:
+apply() makes four changes, each aimed at one measured behaviour with its own read-out, and swaps the terrain
+curriculum for moves.terrain_levels_moves (a fix: Isaac Lab's never demotes after a yaw or stand move):
   commands            the six-move command (moves.apply): forward, backward, left, right, yaw left, yaw right,
                       stand, 1/7 each, held 10 s, one axis; standing 14% of the time (robot_lab's: 2%) and held
                       yaw rates trained. Read-out Curriculum/moves/*
@@ -87,6 +88,7 @@ def apply(cfg, hip_joints: list[str]) -> None:
     from roboforge.tasks.locomotion import moves
 
     moves.apply(cfg)
+    cfg.curriculum.terrain_levels.func = moves.terrain_levels_moves
     bh = cfg.rewards.base_height_l2  # robot_lab's term, weight 0 on its B2-W tasks
     bh.weight = HEIGHT_WEIGHT
     bh.params["target_height"] = HEIGHT_TARGET_M

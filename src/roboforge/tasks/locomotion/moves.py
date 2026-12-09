@@ -21,6 +21,16 @@ SETTLE_S into their move, so braking from the previous move is not counted):
                        Yaw moves: yaw rate / commanded rate
   drift_<move>         m/s of base speed off the commanded axis (yaw and stand moves: all base speed)
   yaw_off_<move>       rad/s of unwanted turning, linear moves and stand
+
+Terrain curriculum on a terrain grid (terrain_levels_moves; StairsPose, Sky 2026-12-09). Isaac Lab's
+terrain_levels_vel demotes a robot that covered less than half of |v_cmd,xy| x the episode length,
+reading the command at the reset only: after a yaw or stand move (3/7 of resets) that is zero, so the
+robot is never demoted, and a robot whose last move was fast is judged on 20 s of a 10 s move
+[v1_stairs_pose_physx read 500, experiments tracker]. Here the episode's own commands set the bar:
+the term accumulates the commanded travel (|v_cmd,xy| dt) and the travel achieved along it
+(v_b . v_cmd/|v_cmd| dt, clamped to 0..|v_cmd|: no credit for going backwards or overshooting), and a
+robot is demoted when it achieved less than half of what it was asked. Promotion as Isaac Lab's:
+farther than half a tile from the origin, i.e. across a staircase.
 Every value here is [CFG].
 """
 
@@ -89,6 +99,25 @@ def move_rates(acc: torch.Tensor) -> dict[str, float]:
     return dict(zip(keys, vec.tolist()))
 
 
+DEMOTE_FRACTION = 0.5  # [CFG] Isaac Lab's terrain_levels_vel: demoted below half the commanded travel
+
+
+def travel_step(cmd_xy: torch.Tensor, lin_b: torch.Tensor, dt: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """(commanded, achieved) travel in one step, both (N,) m: |v_cmd| dt and the base velocity along the command,
+    clamped to 0..|v_cmd|, times dt. cmd_xy and lin_b (N, 2) in the base frame."""
+    speed = torch.linalg.norm(cmd_xy, dim=1)
+    along = (lin_b * cmd_xy).sum(1) / speed.clamp(min=1e-6)
+    return speed * dt, torch.minimum(along.clamp(min=0.0), speed) * dt
+
+
+def level_moves(distance: torch.Tensor, achieved: torch.Tensor, commanded: torch.Tensor,
+                half_tile: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """(move_up, move_down) (N,) bool: up past half a tile from the origin, down below DEMOTE_FRACTION of the
+    episode's commanded travel; never both."""
+    up = distance > half_tile
+    return up, (achieved < DEMOTE_FRACTION * commanded) & ~up
+
+
 class SixMoveVelocityCommand(UniformThresholdVelocityCommand):
     cfg: SixMoveVelocityCommandCfg
 
@@ -97,6 +126,15 @@ class SixMoveVelocityCommand(UniformThresholdVelocityCommand):
         self.move = torch.full((self.num_envs,), STAND, dtype=torch.long, device=self.device)
         self.since = torch.zeros(self.num_envs, device=self.device)
         self.log_acc = torch.zeros(len(MOVES), len(LOG_COLS), device=self.device)
+        self.cmd_travel = torch.zeros(self.num_envs, device=self.device)  # this episode, m (terrain_levels_moves)
+        self.done_travel = torch.zeros(self.num_envs, device=self.device)
+
+    def reset(self, env_ids=None):
+        out = super().reset(env_ids)  # after the curriculum has read this episode's travel (_reset_idx order)
+        ids = slice(None) if env_ids is None else env_ids
+        self.cmd_travel[ids] = 0.0
+        self.done_travel[ids] = 0.0
+        return out
 
     def _resample_command(self, env_ids):
         super()._resample_command(env_ids)  # robot_lab's draw, then replaced: keeps its flags and RNG use
@@ -118,6 +156,9 @@ class SixMoveVelocityCommand(UniformThresholdVelocityCommand):
                                _t(self.robot.data.root_ang_vel_b)[:, 2])
         vals *= (self.since > SETTLE_S).float()[:, None]
         self.log_acc = self.log_acc * LOG_DECAY + torch.zeros_like(self.log_acc).index_add_(0, self.move, vals)
+        c, d = travel_step(self.vel_command_b[:, :2], _t(self.robot.data.root_lin_vel_b)[:, :2], self._env.step_dt)
+        self.cmd_travel += c
+        self.done_travel += d
 
 
 @configclass
@@ -139,6 +180,19 @@ def moves_log(env, env_ids) -> dict[str, float]:
     """Curriculum term that changes nothing: Curriculum/moves/<key> (module docstring)."""
     term = env.command_manager.get_term("base_velocity")
     return move_rates(term.log_acc) if isinstance(term, SixMoveVelocityCommand) else {}
+
+
+def terrain_levels_moves(env, env_ids) -> torch.Tensor:
+    """Isaac Lab's terrain_levels_vel with the demotion bar set by the episode's commanded travel (module docstring).
+    Returns the mean terrain level, as Isaac Lab's."""
+    term = env.command_manager.get_term("base_velocity")
+    terrain = env.scene.terrain
+    pos = _t(env.scene["robot"].data.root_pos_w)[env_ids, :2]
+    distance = torch.linalg.norm(pos - env.scene.env_origins[env_ids, :2], dim=1)
+    up, down = level_moves(distance, term.done_travel[env_ids], term.cmd_travel[env_ids],
+                           terrain.cfg.terrain_generator.size[0] / 2)
+    terrain.update_env_origins(env_ids, up, down)
+    return torch.mean(terrain.terrain_levels.float())
 
 
 def apply(cfg) -> None:

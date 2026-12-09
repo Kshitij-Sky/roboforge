@@ -51,6 +51,8 @@ def test_v1_stairs_pose_is_stairs_only_plus_the_four_pose_changes():
     assert isinstance(c, moves.SixMoveVelocityCommandCfg) and not c.heading_command
     assert (c.rel_standing_envs, c.rel_heading_envs, c.resampling_time_range) == (0.0, 0.0, (10.0, 10.0))
     assert ours.curriculum.moves.func is moves.moves_log and ours.curriculum.climb.func is base.curriculum.climb.func
+    assert ours.curriculum.terrain_levels.func is moves.terrain_levels_moves  # the demotion fix
+    assert base.curriculum.terrain_levels.func.__name__ == "terrain_levels_vel"
     # everything else as StairsOnly: terrain, observations (blind actor), actions, stance, flags, events, PPO
     assert ours.scene.terrain.terrain_generator == base.scene.terrain.terrain_generator
     for group in ("policy", "critic"):
@@ -64,6 +66,25 @@ def test_v1_stairs_pose_is_stairs_only_plus_the_four_pose_changes():
     assert generic.StairsPose_v1_wheeled_quad_PPORunnerCfg().algorithm == \
         generic.StairsOnly_v1_wheeled_quad_PPORunnerCfg().algorithm
     assert P.HEIGHT_SENSOR in vars(ours.scene) and getattr(ours.scene, P.HEIGHT_SENSOR) is not None
+
+
+def test_travel_step_counts_commanded_travel_and_progress_along_it_clamped():
+    M = pytest.importorskip("roboforge.tasks.locomotion.moves", exc_type=ImportError)
+    cmd = torch.tensor([[0.5, 0.0], [0.5, 0.0], [0.5, 0.0], [0.0, -0.4], [0.0, 0.0]])
+    vel = torch.tensor([[0.3, 0.2], [-0.3, 0.0], [0.9, 0.0], [0.1, -0.4], [0.3, 0.0]])
+    c, d = M.travel_step(cmd, vel, 0.02)
+    assert c.tolist() == pytest.approx([0.01, 0.01, 0.01, 0.008, 0.0])
+    assert d.tolist() == pytest.approx([0.006, 0.0, 0.01, 0.008, 0.0])  # backwards 0, overshoot capped
+
+
+def test_level_moves_demotes_only_robots_that_fell_short_of_what_they_were_asked():
+    M = pytest.importorskip("roboforge.tasks.locomotion.moves", exc_type=ImportError)
+    distance = torch.tensor([5.0, 1.0, 1.0, 0.0, 1.0])
+    achieved = torch.tensor([1.0, 1.0, 3.0, 0.0, 2.9])
+    commanded = torch.tensor([9.0, 6.0, 6.0, 0.0, 6.0])  # robot 3: yaw and stand moves all episode
+    up, down = M.level_moves(distance, achieved, commanded, half_tile=4.0)
+    assert up.tolist() == [True, False, False, False, False]
+    assert down.tolist() == [False, True, False, False, True]  # never demoted when nothing was asked
 
 
 def test_stairs_pose_task_registered_for_v1_only():
@@ -82,3 +103,13 @@ def test_v1_stairs_pose_experiment_runs_like_v1_stairs_only():
     for f in ("physics", "num_envs", "max_iterations", "seed", "overrides"):
         assert getattr(new, f) == getattr(old, f)
     assert not new.init_from  # from scratch
+
+
+def test_warm_start_is_the_stairs_pose_task_from_v1_stairs_only_at_its_curriculum_plateau():
+    from roboforge import runs
+
+    warm, scratch = runs.load_experiment("v1_stairs_pose_warm_physx"), runs.load_experiment("v1_stairs_pose_physx")
+    for f in ("task", "physics", "num_envs", "seed", "overrides"):
+        assert getattr(warm, f) == getattr(scratch, f)
+    assert warm.init_from == "v1_stairsonly_physx/20261208-233954:1900"
+    assert warm.max_iterations == 6000
