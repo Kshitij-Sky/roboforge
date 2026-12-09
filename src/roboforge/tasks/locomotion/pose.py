@@ -28,6 +28,15 @@ curriculum for moves.terrain_levels_moves (a fix: Isaac Lab's never demotes afte
                       lasts. robot_lab's stand_still is a pose term only, and nothing else penalised motion at
                       zero command
 
+Posture ramp (curriculum term `posture`, StairsPoseRamp, Sky 2026-12-09: "We don't want the low height but also want it
+to climb stairs"). Warm-started from v1_stairsonly_physx model_1900 with these weights at full strength, the policy gave
+up climbing within 500 iterations (climb on up flights 4.7 -> 0.34 m/min, forward speed ratio 1.00 -> 0.49) [MEAS,
+experiments tracker]: a crouched, splayed climber pays more posture than it earns. The ramp scales base_height_l2 and
+hip_splay from RAMP_START to full over RAMP_ITERATIONS, so the climbing gait is pushed upright a little at a time, and
+the checkpoints along the ramp trace climbing against posture. StairsPose keeps full weights (ramp 0). Read-outs under
+Curriculum/posture/ (upright robots, every step, both tasks): scale, height_dev_m (signed mean of base height above the
+1.6 x 1.0 m scan mean minus HEIGHT_TARGET_M: negative = crouched), height_rms_m, hip_dq_rad (mean |dq| per hip).
+
 Costs at the probe's numbers [WB from the weights]: the 0.16 m crouch 100 x 0.16^2 = 2.6/s, 0.05 m of give
 0.25/s (the climb, lift and descent pays together: 4.2/s at the end of v1_stairsonly_physx [MEAS]); the 0.6 rad
 splay on four hips 2.4/s, the 0.08 rad at rest 0.3/s; the launch drift 3 x (0.3 + 0.3 x 0.4) = 1.3/s.
@@ -48,6 +57,10 @@ STILL_WEIGHT = -3.0  # [CFG]
 STILL_YAW_RADIUS_M = 0.3  # [CFG] ~ the wheels' distance from the yaw axis: a yaw rate as wheel speed
 STILL_CMD_THRESHOLD = 0.1  # [CFG] robot_lab's stand_still and feet_contact_without_cmd threshold
 UPRIGHT_FULL = 0.7  # robot_lab's posture gate: clamp(-g_z, 0, 0.7) / 0.7
+RAMP_ITERATIONS = 4000  # [CFG] StairsPoseRamp: full weights after 4000 of the run's 6000 iterations
+RAMP_START = 0.0  # [CFG] scale at the run's first iteration
+STEPS_PER_ITERATION = 24  # robot_lab's PPO num_steps_per_env: env steps per RSL-RL iteration
+RAMPED = {"base_height_l2": HEIGHT_WEIGHT, "hip_splay": SPLAY_WEIGHT}
 
 
 def upright_scale(gz: torch.Tensor) -> torch.Tensor:
@@ -80,8 +93,44 @@ def hip_splay_l1(env, asset_cfg) -> torch.Tensor:
     return dq.abs().sum(dim=1) * upright_scale(_t(asset.data.projected_gravity_b)[:, 2])
 
 
-def apply(cfg, hip_joints: list[str]) -> None:
-    """The four changes (module docstring) on a stairs task cfg whose robot has the abduction joints hip_joints."""
+def ramp_scale(iteration: float, start: float, iterations: int) -> float:
+    """Posture weight scale: start at iteration 0, linear to 1 at `iterations`, then 1. 1 if iterations <= 0."""
+    if iterations <= 0:
+        return 1.0
+    return start + (1.0 - start) * min(max(iteration / iterations, 0.0), 1.0)
+
+
+def posture_readout(dz: torch.Tensor, hip_dq: torch.Tensor, gz: torch.Tensor) -> dict[str, torch.Tensor]:
+    """Signed mean and RMS of the height error dz (N,) m and the mean |dq| per hip from hip_dq (N, H) rad, over upright
+    robots (-g_z >= UPRIGHT_FULL, where the posture terms are at full strength). Tensors: no GPU sync."""
+    up = (-gz >= UPRIGHT_FULL).float()
+    n = up.sum().clamp(min=1.0)
+    return {"height_dev_m": (dz * up).sum() / n, "height_rms_m": torch.sqrt((dz.square() * up).sum() / n),
+            "hip_dq_rad": (hip_dq.abs().mean(dim=1) * up).sum() / n}
+
+
+def posture(env, env_ids, weights: dict[str, float], start: float = RAMP_START, iterations: int = 0,
+            steps_per_iteration: int = STEPS_PER_ITERATION) -> dict:
+    """Curriculum term: set the RAMPED weights to weight x ramp_scale, log Curriculum/posture/* (module docstring)."""
+    s = ramp_scale(env.common_step_counter / steps_per_iteration, start, iterations)
+    for name, w in weights.items():
+        term = env.reward_manager.get_term_cfg(name)
+        if term.weight != w * s:
+            term.weight = w * s
+            env.reward_manager.set_term_cfg(name, term)
+    robot = env.scene["robot"]
+    hits = _t(env.scene.sensors[HEIGHT_SENSOR].data.ray_hits_w)[..., 2]
+    dz = _t(robot.data.root_pos_w)[:, 2] - torch.nan_to_num(hits, nan=0.0, posinf=0.0, neginf=0.0).mean(dim=1)
+    ids = env.reward_manager.get_term_cfg("hip_splay").params["asset_cfg"].joint_ids
+    dq = _t(robot.data.joint_pos)[:, ids] - _t(robot.data.default_joint_pos)[:, ids]
+    out = posture_readout(dz - HEIGHT_TARGET_M, dq, _t(robot.data.projected_gravity_b)[:, 2])
+    return {"scale": s, **out}
+
+
+def apply(cfg, hip_joints: list[str], ramp_iterations: int = 0) -> None:
+    """The four changes (module docstring) on a stairs task cfg whose robot has the abduction joints hip_joints, and
+    the `posture` curriculum term (ramp_iterations 0: full weights throughout, read-outs only)."""
+    from isaaclab.managers import CurriculumTermCfg as CurrTerm
     from isaaclab.managers import RewardTermCfg as RewTerm
     from isaaclab.managers import SceneEntityCfg
 
@@ -99,3 +148,6 @@ def apply(cfg, hip_joints: list[str]) -> None:
         func=stand_still_motion, weight=STILL_WEIGHT,
         params={"command_name": "base_velocity", "command_threshold": STILL_CMD_THRESHOLD,
                 "yaw_radius_m": STILL_YAW_RADIUS_M})
+    cfg.curriculum.posture = CurrTerm(func=posture, params={
+        "weights": dict(RAMPED), "start": RAMP_START, "iterations": int(ramp_iterations),
+        "steps_per_iteration": STEPS_PER_ITERATION})

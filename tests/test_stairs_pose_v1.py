@@ -113,3 +113,60 @@ def test_warm_start_is_the_stairs_pose_task_from_v1_stairs_only_at_its_curriculu
         assert getattr(warm, f) == getattr(scratch, f)
     assert warm.init_from == "v1_stairsonly_physx/20261208-233954:1900"
     assert warm.max_iterations == 6000
+
+
+def test_ramp_scale_rises_linearly_then_holds_and_is_one_without_a_ramp():
+    P = pytest.importorskip("roboforge.tasks.locomotion.pose", exc_type=ImportError)
+    assert [P.ramp_scale(i, 0.0, 4000) for i in (0, 1000, 4000, 6000)] == pytest.approx([0.0, 0.25, 1.0, 1.0])
+    assert P.ramp_scale(2000, 0.2, 4000) == pytest.approx(0.6)
+    assert P.ramp_scale(0, 0.0, 0) == 1.0  # StairsPose: full weights throughout
+
+
+def test_posture_readout_is_signed_and_counts_upright_robots_only():
+    P = pytest.importorskip("roboforge.tasks.locomotion.pose", exc_type=ImportError)
+    dz = torch.tensor([-0.10, -0.02, 0.04, 5.0])
+    hip = torch.tensor([[0.1, -0.1, 0.1, -0.1], [0.0, 0.0, 0.0, 0.0], [0.2, 0.2, -0.2, 0.2], [3.0, 3.0, 3.0, 3.0]])
+    gz = torch.tensor([-1.0, -0.8, -0.7, 0.0])  # robot 3 is on its side: left out
+    out = P.posture_readout(dz, hip, gz)
+    assert float(out["height_dev_m"]) == pytest.approx(-0.08 / 3)
+    assert float(out["height_rms_m"]) == pytest.approx(((0.01 + 0.0004 + 0.0016) / 3) ** 0.5)
+    assert float(out["hip_dq_rad"]) == pytest.approx(0.1)
+
+
+def test_stairs_pose_ramp_is_stairs_pose_with_the_height_and_splay_weights_ramped():
+    pytest.importorskip("robot_lab.assets.unitree")
+    from roboforge.model import build
+
+    build.build(ROBOT)
+    from roboforge.tasks.locomotion import generic
+    from roboforge.tasks.locomotion import pose as P
+
+    ramp, pose = generic.StairsPoseRamp_v1_wheeled_quad_EnvCfg(), generic.StairsPose_v1_wheeled_quad_EnvCfg()
+
+    def terms(cfg):
+        return {n: (t.func.__name__, t.weight) for n, t in vars(cfg.rewards).items() if t is not None}
+
+    assert terms(ramp) == terms(pose)  # full weights in the cfg; the curriculum term scales them at run time
+    pr, pp = ramp.curriculum.posture, pose.curriculum.posture
+    assert pr.func is pp.func is P.posture
+    assert pr.params["weights"] == pp.params["weights"] == {"base_height_l2": -100.0, "hip_splay": -1.0}
+    assert (pr.params["iterations"], pp.params["iterations"]) == (4000, 0)
+    assert pr.params["start"] == 0.0 and pr.params["steps_per_iteration"] == 24
+    assert generic.StairsPoseRamp_v1_wheeled_quad_PPORunnerCfg().num_steps_per_env == 24
+    for f in ("commands", "observations", "actions", "events", "terminations"):
+        assert getattr(ramp, f) == getattr(pose, f)
+    assert ramp.scene.terrain.terrain_generator == pose.scene.terrain.terrain_generator
+    assert ramp.scene.robot.init_state.joint_pos == pose.scene.robot.init_state.joint_pos
+
+
+def test_ramp_task_registered_for_v1_only_and_its_experiment_is_the_warm_start_with_the_ramp():
+    gym = pytest.importorskip("gymnasium")
+    import roboforge.tasks.locomotion  # noqa: F401
+    from roboforge import runs
+
+    assert "RoboForge-Velocity-StairsPoseRamp-v1_wheeled_quad-v0" in gym.registry
+    assert "RoboForge-Velocity-StairsPoseRamp-unitree_b2w-v0" not in gym.registry
+    ramp, warm = runs.load_experiment("v1_stairs_pose_ramp_physx"), runs.load_experiment("v1_stairs_pose_warm_physx")
+    assert ramp.task == "RoboForge-Velocity-StairsPoseRamp-v1_wheeled_quad-v0"
+    for f in ("physics", "num_envs", "max_iterations", "seed", "overrides", "init_from"):
+        assert getattr(ramp, f) == getattr(warm, f)

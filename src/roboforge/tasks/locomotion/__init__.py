@@ -48,7 +48,8 @@ def _register_generic() -> None:
         pkg = load_package(robot)
         if pkg.kind != "parametric" and "wheel" not in (pkg.data.get("joints") or {}):
             continue
-        stairs = ("StairsOnly", "StairsPose") if pkg.kind == "parametric" else ()  # generic.PARAMETRIC_ONLY
+        stairs = ("StairsOnly", "StairsPose", "StairsPoseRamp")  # generic.PARAMETRIC_ONLY
+        stairs = stairs if pkg.kind == "parametric" else ()
         for terrain in ("Flat", "Rough", "Moves", *stairs):  # generic.TERRAINS
             gym.register(
                 id=f"RoboForge-Velocity-{terrain}-{robot}-v0",

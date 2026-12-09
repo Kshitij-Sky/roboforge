@@ -82,6 +82,8 @@ the master tracker.
 
 ## Done
 
+- 2026-12-09 `pose.posture` curriculum term (StairsPose and StairsPoseRamp): ramps the height and hip-splay weights (`ramp_scale`; StairsPoseRamp 0 → full over 4000 iterations, StairsPose full throughout) and logs `Curriculum/posture/{scale, height_dev_m, height_rms_m, hip_dq_rad}` over upright robots (`posture_readout`, no GPU sync). Task StairsPoseRamp registered for v1. Tests: 195.
+
 - 2026-12-09 `moves.terrain_levels_moves` (StairsPose's terrain curriculum): the six-move command accumulates each episode's commanded travel and the travel achieved along it (`travel_step`), and a robot is demoted below half of it (`level_moves`); Isaac Lab's read only the command at the reset and never demoted after a yaw or stand move. Tests: 191.
 
 - 2026-12-09 v1 stairs with the stance held (Sky): `tasks/locomotion/pose.py` (`apply`: the six-move command, robot_lab's `base_height_l2` on the 1.6 x 1.0 m height scan at 0.42 m, `hip_splay_l1` never exempt, `stand_still_motion` at zero command; pure `still_motion` and `upright_scale` tested), `generic.py` StairsPose (StairsOnly + pose.apply, parametric only), registered for v1; `scripts/posture_probe.py` (height above the scan mean, |dq| by joint group, drift after a stop and from launch). Tests: 188.

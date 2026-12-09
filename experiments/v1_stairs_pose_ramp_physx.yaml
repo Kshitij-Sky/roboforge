@@ -1,0 +1,19 @@
+# v1 stairs, stance and height ramped in, warm-started from v1_stairsonly_physx model_1900 (Sky 2026-12-09: "We don't
+# want the low height but also want it to climb stairs"; "fix the problems and start retraining and monitoring again").
+# v1_stairs_pose_warm_physx (same start, posture weights at full strength from the first iteration) gave up climbing
+# within 500 iterations: climb on up flights 4.7 -> 0.34 m/min, forward speed ratio 1.00 -> 0.49, while the hip splay
+# and crouch penalties fell (experiments tracker). A crouched, splayed climber pays more posture than it earns, so the
+# policy stopped climbing instead of standing taller. One change: task StairsPoseRamp (tasks/locomotion/pose.py) scales
+# base_height_l2 (-100 at full) and hip_splay (-1 at full) from 0 to full over the first 4000 iterations (1900 -> 5900),
+# then holds them full to 7900. The first iterations, near zero posture weight, also show whether the six-move command
+# alone stops the climbing. Checkpoints along the ramp trace climbing against height; Curriculum/posture/* logs the
+# scale and the signed height error (negative = crouched) and hip deviation every iteration. Same start, envs and seed
+# as v1_stairs_pose_warm_physx.
+description: v1 stairs, height and hip splay ramped in over 4000 iterations, six moves, stop at zero command; warm start from v1_stairsonly model_1900, PhysX
+task: RoboForge-Velocity-StairsPoseRamp-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 6000
+seed: 42
+init_from: v1_stairsonly_physx/20261208-233954:1900
+overrides: {}
