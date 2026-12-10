@@ -18,6 +18,11 @@ Per tile and phase (still / go_flat / go_flight / yaw):
        |wheel-centre speed along the axle|, m/s), wheel spin spread (sum |spin - mean|, rad/s),
        share of steps with a non-diagonal lifted pair
   stop: displacement, speed and yaw rate over the last STOP_TAIL_S (go robots stopped on the flight; still robots)
+  stop on a flight (go robots, Sky 2026-12-11: "pulls the robot down" at zero command on a staircase): travel along
+       +x (the command's direction) and height change after the stop, displacement 1 / 2 / 4 s after it, body pitch
+       and height above the scan at the stop and at the end, mean |torque| by joint group over the last STOP_TAIL_S,
+       and each reward term (weighted, per second) over windows 0-1 s, 1-3 s and the last STOP_TAIL_S after the stop
+       (still robots on the platform: the last window, for comparison)
 """
 import argparse
 import json
@@ -129,6 +134,16 @@ def main():
         dt = u.step_dt
         n_go, n_all = int(GO_S / dt), int((GO_S + STOP_S) / dt)
         tail0 = n_all - int(STOP_TAIL_S / dt)
+        rm = u.reward_manager
+        terms = list(rm.active_terms)
+        wins = ((n_go, n_go + int(1.0 / dt)), (n_go + int(1.0 / dt), n_go + int(3.0 / dt)), (tail0, n_all))
+        w_sum = torch.zeros(len(wins), n, len(terms), device=dev)
+        w_cnt = [0] * len(wins)
+        marks = {int(t / dt) + n_go - 1: f"disp_{t:g}s" for t in (1.0, 2.0, 4.0)}
+        p_mark = {}
+        groups = {"hip": hip_ids, "thigh": thigh_ids, "calf": calf_ids, "wheel": wheel_ids}
+        tau_late = {g: torch.zeros(n, device=dev) for g in groups}
+        snap = {}
         ph = ("still", "go_flat", "go_flight", "yaw")
         keys = ("hip_out", "thigh_dq", "calf_dq", "hip_tau", "thigh_tau", "calf_tau", "exempt", "pitch_deg")
         acc = {p: {k: torch.zeros(n, 4, device=dev) for k in keys} for p in ph}
@@ -201,6 +216,20 @@ def main():
                     yawm[kk] += v * ym
                 if k == n_go - 1:
                     p_stop = pos.clone()
+                h = pos[:, 2] - torch.nan_to_num(hits, nan=0.0, posinf=0.0, neginf=0.0).mean(dim=1)
+                if k in (n_go - 1, n_all - 1):
+                    tag = "stop" if k == n_go - 1 else "end"
+                    snap[f"pitch_{tag}"], snap[f"h_{tag}"] = pitch.clone(), h.clone()
+                    snap[f"z_{tag}"] = pos[:, 2].clone()
+                if k in marks:
+                    p_mark[marks[k]] = pos[:, :2].clone()
+                for wi, (w0, w1) in enumerate(wins):
+                    if w0 <= k < w1:
+                        w_sum[wi] += rm._step_reward
+                        w_cnt[wi] += 1
+                if k >= tail0:
+                    for g, ids_ in groups.items():
+                        tau_late[g] += tau[:, ids_].mean(dim=1)
                 if k >= tail0:
                     spd_tail += as_torch(robot.data.root_lin_vel_b)[:, :2].norm(dim=1)
                     wz_tail += as_torch(robot.data.root_ang_vel_b)[:, 2].abs()
@@ -227,6 +256,28 @@ def main():
             out["robots"] = int(sel.sum())
             return out
 
+        def term_block(wi, sel):
+            sel = sel & ~fallen
+            if not bool(sel.any()) or w_cnt[wi] == 0:
+                return None
+            m = (w_sum[wi][sel] / w_cnt[wi]).mean(0).tolist()
+            return {t: round(v, 3) for t, v in zip(terms, m) if abs(v) >= 0.005}
+
+        def stop_block(sel):
+            sel = sel & ~fallen
+            if not bool(sel.any()):
+                return None
+            out = {"robots": int(sel.sum()),
+                   "dx_m": avg(pos[:, 0] - p_stop[:, 0], sel), "dz_m": avg(snap["z_end"] - snap["z_stop"], sel)}
+            for key, pm in p_mark.items():
+                out[key] = avg((pm - p_stop[:, :2]).norm(dim=1), sel)
+            out["disp_end_m"] = avg(disp_stop, sel)
+            for key in ("pitch_stop", "pitch_end", "h_stop", "h_end"):
+                out[key] = avg(snap[key], sel)
+            out["tau_late_nm"] = {g: avg(v / max(1, n_tail), sel) for g, v in tau_late.items()}
+            out["terms_0_1s"], out["terms_1_3s"], out["terms_late"] = (term_block(i, sel) for i in range(3))
+            return out
+
         res = {"run": run.id, "checkpoint": model.name, "speed": SPEED, "yaw_rate": YAW_RATE, "rows": []}
         for r, hgt in enumerate(risers):
             for tile, is_up in (("up", True), ("down", False)):
@@ -246,6 +297,8 @@ def main():
                     "still_yaw_rps": avg(wz_tail, base & still),
                     "yaw_then_stop_speed_mps": avg(spd_tail, base & yaw),
                     "yaw_then_stop_yaw_rps": avg(wz_tail, base & yaw),
+                    "stop_on_flight": stop_block(base & go & on_flight_at_stop),
+                    "still_terms_late": term_block(2, base & still),
                     "fallen": int((fallen & base).sum()),
                 })
         for ti, nm in enumerate(("up", "down")):
