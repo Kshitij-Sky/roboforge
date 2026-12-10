@@ -1,5 +1,6 @@
 """Generic wheeled-quadruped velocity tasks for any robot package: RoboForge-Velocity-{Flat,Rough,Moves}-<robot>-v0,
-and RoboForge-Velocity-{StairsOnly,StairsPose,StairsPoseRamp,AllTerrain}-<robot>-v0 for parametric packages (v1).
+and RoboForge-Velocity-{StairsOnly,StairsPose,StairsPoseRamp,AllTerrain,AllTerrainHold}-<robot>-v0 for parametric
+packages (v1).
 
 robot_lab's B2-W task (rewards, observations, terrain, curriculum) with the robot swapped for
 our package: ``robot_cfg.articulation_cfg(robot)`` and the names from the built URDF
@@ -16,6 +17,8 @@ penalised, motion at zero command penalised (pose.py). StairsPoseRamp = StairsPo
 weights ramped in over pose.RAMP_ITERATIONS (pose.py). AllTerrain (Sky 2026-12-10) = StairsPose + all_terrain.apply:
 the all-terrain grid, b2w_move_physx's stepping-yaw and hold terms, the hip priced under forward / backward / stand,
 pitch free on stairs tiles (all_terrain.py).
+AllTerrainHold (Sky 2026-12-11) = AllTerrain + hold.apply: a penalty on motion at zero command, released past a
+steady 40 deg tilt for a slow descent (hold.py).
 
 Classes are created per package when this module is imported (at environment creation, after
 roboforge.compat), and registered by name from ``__init__`` without importing robot_lab.
@@ -41,7 +44,7 @@ from roboforge import terrains
 from roboforge.model.build import robot_names
 from roboforge.model.package import list_packages, load_package
 from roboforge.robot_cfg import articulation_cfg
-from roboforge.tasks.locomotion import all_terrain, moves, pose, stairs
+from roboforge.tasks.locomotion import all_terrain, hold, moves, pose, stairs
 from roboforge.torque_record import joint_limits
 
 TERRAINS = {"Flat": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),
@@ -50,8 +53,9 @@ TERRAINS = {"Flat": (UnitreeB2WFlatEnvCfg, UnitreeB2WFlatPPORunnerCfg),
             "StairsOnly": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),  # + stairs.stairs_only, stance
             "StairsPose": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),  # StairsOnly + pose.apply
             "StairsPoseRamp": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),  # + the posture ramp
-            "AllTerrain": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}  # StairsPose + all_terrain.apply
-PARAMETRIC_ONLY = ("StairsOnly", "StairsPose", "StairsPoseRamp", "AllTerrain")  # stair stance (model/stance.py)
+            "AllTerrain": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg),  # StairsPose + all_terrain.apply
+            "AllTerrainHold": (UnitreeB2WRoughEnvCfg, UnitreeB2WRoughPPORunnerCfg)}  # AllTerrain + hold.apply
+PARAMETRIC_ONLY = ("StairsOnly", "StairsPose", "StairsPoseRamp", "AllTerrain", "AllTerrainHold")  # stair stance
 STAIRS = PARAMETRIC_ONLY
 
 
@@ -99,18 +103,22 @@ def _make(robot: str, terrain: str):
             r.init_state = dataclasses.replace(r.init_state, joint_pos=dict(stair_stance(robot)["joint_pos"]))
             self.rewards.joint_mirror.func = stairs.joint_mirror_about_default
         hips = [j for j in n.leg_joints if j.endswith("_hip_joint")]
-        if terrain in ("StairsPose", "StairsPoseRamp", "AllTerrain"):
+        if terrain in ("StairsPose", "StairsPoseRamp", "AllTerrain", "AllTerrainHold"):
             pose.apply(self, hips, ramp_iterations=pose.RAMP_ITERATIONS if terrain == "StairsPoseRamp" else 0)
-        if terrain == "AllTerrain":
+        if terrain in ("AllTerrain", "AllTerrainHold"):
             all_terrain.apply(self, hips)
             self.move_wheel_tau_max = min(joint_limits(self.scene.robot.actuators, n.wheel_joints))
+        if terrain == "AllTerrainHold":
+            hold.apply(self)
         if type(self).__name__ == env_name:
             self.disable_zero_weight_rewards()
 
     flags = stairs.STAIRS_ONLY_FLAGS if terrain in STAIRS else {}
     # read by movement.MoveState: the hold anchor's settle time; the wheel torque cap (set in env_post_init)
     move = {"move_hold_settle_s": all_terrain.HOLD_SETTLE_S, "move_wheel_tau_max": 0.0}
-    move = move if terrain == "AllTerrain" else {}
+    move = move if terrain in ("AllTerrain", "AllTerrainHold") else {}
+    if terrain == "AllTerrainHold":  # the hold's release past a steady tilt (hold.py)
+        move = {**move, "move_hold_free_tilt_deg": hold.FREE_TILT_DEG, "move_hold_free_after_s": hold.FREE_AFTER_S}
     env_cls = type(env_name, (base_env,), {
         "__module__": __name__,
         "__annotations__": {"base_link_name": str, "foot_link_name": str, "leg_joint_names": list,

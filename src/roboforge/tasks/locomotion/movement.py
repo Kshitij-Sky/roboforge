@@ -64,6 +64,7 @@ tracking all the behaviours we need"), under Curriculum/behaviour/, decayed like
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import torch
@@ -127,18 +128,27 @@ class Hold:
 
 
 def hold_step(h: Hold, *, xy: torch.Tensor, yaw: torch.Tensor, holding: torch.Tensor,
-              fresh: torch.Tensor, settle_s: float = 0.0, dt: float = 0.02) -> torch.Tensor:
+              fresh: torch.Tensor, settle_s: float = 0.0, dt: float = 0.02,
+              release: torch.Tensor | None = None) -> torch.Tensor:
     """(N,) drift from the anchor while holding (0 otherwise). The anchor is set when holding starts and
-    follows the robot for ``settle_s`` (braking to a stop is not drift; creeping or rolling after is)."""
+    follows the robot for ``settle_s`` (braking to a stop is not drift; creeping or rolling after is), and
+    wherever ``release`` (N,) is set (the hold task's slow descent past a steady tilt: hold.py)."""
     start = holding & (~h.was_holding | fresh)
     h.t_hold = torch.where(start, torch.zeros_like(h.t_hold), h.t_hold + dt)
     follow = start | (holding & (h.t_hold < settle_s))
+    if release is not None:
+        follow = follow | (holding & release)
     h.anchor_xy = torch.where(follow[:, None], xy, h.anchor_xy)
     h.anchor_yaw = torch.where(follow, yaw, h.anchor_yaw)
     h.was_holding = holding.clone()
     dyaw = torch.atan2(torch.sin(yaw - h.anchor_yaw), torch.cos(yaw - h.anchor_yaw)).abs()
     drift = torch.linalg.norm(xy - h.anchor_xy, dim=-1) + HOLD_YAW_M * dyaw
     return torch.where(holding, drift.clamp(max=HOLD_CAP_M), torch.zeros_like(drift))
+
+
+def tilt_timer(t: torch.Tensor, *, tilted: torch.Tensor, holding: torch.Tensor, dt: float) -> torch.Tensor:
+    """(N,) seconds the robot has held a zero command while tilted, without a break (either ends it: 0)."""
+    return torch.where(holding & tilted, t + dt, torch.zeros_like(t))
 
 
 @dataclass
@@ -265,6 +275,10 @@ class MoveState:
         n, dev = env.num_envs, env.device
         self.hold = Hold.zeros(n, dev)
         self.settle_s = float(getattr(env.cfg, "move_hold_settle_s", 0.0))  # All-terrain: HOLD_SETTLE_S
+        # hold task (hold.py): past this body tilt for free_after_s at zero command, the hold is released (0: never)
+        self.free_tilt_cos = math.cos(math.radians(float(getattr(env.cfg, "move_hold_free_tilt_deg", 0.0) or 90.0)))
+        self.free_on = float(getattr(env.cfg, "move_hold_free_tilt_deg", 0.0)) > 0.0
+        self.free_after_s = float(getattr(env.cfg, "move_hold_free_after_s", 0.0))
         self.steps = Steps.zeros(n, device=dev)
         self.side_steps = Steps.zeros(n, device=dev)
         self.step = -1
@@ -275,6 +289,8 @@ class MoveState:
         self.side_pay = torch.zeros(n, len(WHEELS), device=dev)
         self.side_cap = torch.ones(n, device=dev)
         self.holding = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.t_tilt = z.clone()  # seconds at zero command past the free tilt, without a break
+        self.free = torch.zeros(n, dtype=torch.bool, device=dev)  # hold released (slow descent allowed)
         self.yawing = torch.zeros(n, dtype=torch.bool, device=dev)
         self.upright = torch.zeros(n, dtype=torch.bool, device=dev)
         self.pen_on = torch.ones(n, dtype=torch.bool, device=dev)  # penalties apply (stair_climb penalty gate)
@@ -296,8 +312,13 @@ class MoveState:
 
         root_q = _t(robot.data.root_quat_w)
         root_p = _t(robot.data.root_pos_w)
+        if self.free_on:
+            tilted = -_t(robot.data.projected_gravity_b)[:, 2] <= self.free_tilt_cos
+            self.t_tilt = tilt_timer(self.t_tilt, tilted=tilted & ~fresh, holding=self.holding, dt=env.step_dt)
+            self.free = self.t_tilt >= self.free_after_s
         self.drift = hold_step(self.hold, xy=root_p[:, :2], yaw=_t(robot.data.heading_w), holding=self.holding,
-                               fresh=fresh, settle_s=self.settle_s, dt=env.step_dt)
+                               fresh=fresh, settle_s=self.settle_s, dt=env.step_dt,
+                               release=self.free if self.free_on else None)
 
         wheel_p = _t(robot.data.body_pos_w)[:, self.body_ids]
         q4 = root_q[:, None].expand(-1, len(WHEELS), -1)

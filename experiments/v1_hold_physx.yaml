@@ -1,0 +1,31 @@
+# v1 zero-command hold, warm-started from v1_allterrain_physx model_7000 (Sky 2026-12-11, after the model_7000 playback).
+# model_7000 climbs without splay and keeps its height. Its two zero-command faults, measured:
+#   (a) it creeps forward at 0.11-0.12 m/s on flat ground (Sky's `rf play`; scripts/creep_probe.py: the policy sets
+#       the wheel targets itself, +1.2 rad/s)
+#   (b) stopped mid-flight, it goes down to the bottom of 33.7 and 39.8 deg flights, 1.2-2.3 m
+#       (scripts/stop_probe.py); on 26.6 deg flights it holds
+# Sky's spec: stop where it is; small corrections while unstable; hold tilted on stairs or rough ground; past a
+# constant 40 deg tilt it may be pulled down, very slowly, so the operator can take over and steer. Sky: "the simplest
+# answer was we had a penalty on going against the heading direction ... no need to make it complicated".
+# Task AllTerrainHold (tasks/locomotion/hold.py) = AllTerrain plus ONE term:
+#   hold_motion  -10 per m/s of base speed (+0.3 m per rad/s of yaw) at zero command, from the stop. With a zero
+#                command, every direction is against it. Released after 2 s tilted 40 deg or more: the first 0.1 m/s is
+#                free, and move_hold's anchor follows.
+# Unchanged: everything else, including b2w_move_physx's stepping-yaw set (still learning at 7000: yaw_step
+# +0.009 -> +0.040/s, yaw rate 0.50 -> 0.63 of the command), at full posture weight (no ramp).
+# Stop rules (keep model_7000's learning):
+#   - climbing on up flights under 2.0 m/min for 300 iterations (model_7000: 2.87)
+#   - forward or backward speed ratio down more than 0.10 from model_7000 (0.85 / 0.63) for 300 iterations
+#   - yaw rate ratio under 0.50 for 300 iterations (model_7000: 0.63)
+#   - signed height error past -0.03 m (model_7000: +0.018)
+# Read-outs: Curriculum/hold/* (speed level / tilted, tilted and released shares), Curriculum/behaviour/*,
+# Curriculum/moves/*, Curriculum/climb/*, Curriculum/posture/*. scripts/stop_probe.py and scripts/creep_probe.py at
+# the end, against model_7000's numbers. Same envs and seed as v1_allterrain_physx.
+description: v1 zero-command hold (penalty on motion at zero command, slow release past a steady 40 deg tilt); warm start from v1_allterrain_physx model_7000, PhysX
+task: RoboForge-Velocity-AllTerrainHold-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 4000
+seed: 42
+init_from: v1_allterrain_physx/20261210-200744:7000
+overrides: {}
