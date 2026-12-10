@@ -105,16 +105,6 @@ def test_v1_stairs_pose_experiment_runs_like_v1_stairs_only():
     assert not new.init_from  # from scratch
 
 
-def test_warm_start_is_the_stairs_pose_task_from_v1_stairs_only_at_its_curriculum_plateau():
-    from roboforge import runs
-
-    warm, scratch = runs.load_experiment("v1_stairs_pose_warm_physx"), runs.load_experiment("v1_stairs_pose_physx")
-    for f in ("task", "physics", "num_envs", "seed", "overrides"):
-        assert getattr(warm, f) == getattr(scratch, f)
-    assert warm.init_from == "v1_stairsonly_physx/20261208-233954:1900"
-    assert warm.max_iterations == 6000
-
-
 def test_ramp_scale_rises_linearly_then_holds_and_is_one_without_a_ramp():
     P = pytest.importorskip("roboforge.tasks.locomotion.pose", exc_type=ImportError)
     assert [P.ramp_scale(i, 0.0, 4000) for i in (0, 1000, 4000, 6000)] == pytest.approx([0.0, 0.25, 1.0, 1.0])
@@ -159,14 +149,11 @@ def test_stairs_pose_ramp_is_stairs_pose_with_the_height_and_splay_weights_rampe
     assert ramp.scene.robot.init_state.joint_pos == pose.scene.robot.init_state.joint_pos
 
 
-def test_ramp_task_registered_for_v1_only_and_its_experiment_is_the_warm_start_with_the_ramp():
+def test_ramp_task_registered_for_v1_only():
+    # its experiments (v1_stairs_pose_warm_physx, v1_stairs_pose_ramp_physx) retired 2026-12-10 (Sky): the run
+    # manifests keep their text; the ramp run's model_4900 starts v1_allterrain_physx
     gym = pytest.importorskip("gymnasium")
     import roboforge.tasks.locomotion  # noqa: F401
-    from roboforge import runs
 
     assert "RoboForge-Velocity-StairsPoseRamp-v1_wheeled_quad-v0" in gym.registry
     assert "RoboForge-Velocity-StairsPoseRamp-unitree_b2w-v0" not in gym.registry
-    ramp, warm = runs.load_experiment("v1_stairs_pose_ramp_physx"), runs.load_experiment("v1_stairs_pose_warm_physx")
-    assert ramp.task == "RoboForge-Velocity-StairsPoseRamp-v1_wheeled_quad-v0"
-    for f in ("physics", "num_envs", "max_iterations", "seed", "overrides", "init_from"):
-        assert getattr(ramp, f) == getattr(warm, f)

@@ -109,14 +109,22 @@ def posture_readout(dz: torch.Tensor, hip_dq: torch.Tensor, gz: torch.Tensor) ->
             "hip_dq_rad": (hip_dq.abs().mean(dim=1) * up).sum() / n}
 
 
+def ramped_weight(w_to: float, w_from: float, iteration: float, iterations: int) -> float:
+    """w_from at iteration 0, linear to w_to at `iterations`, then w_to (w_to throughout if iterations <= 0)."""
+    return w_from + (w_to - w_from) * ramp_scale(iteration, 0.0, iterations)
+
+
 def posture(env, env_ids, weights: dict[str, float], start: float = RAMP_START, iterations: int = 0,
-            steps_per_iteration: int = STEPS_PER_ITERATION) -> dict:
-    """Curriculum term: set the RAMPED weights to weight x ramp_scale, log Curriculum/posture/* (module docstring)."""
-    s = ramp_scale(env.common_step_counter / steps_per_iteration, start, iterations)
+            steps_per_iteration: int = STEPS_PER_ITERATION, from_weights: dict[str, float] | None = None) -> dict:
+    """Curriculum term: set the RAMPED weights to weight x ramp_scale, log Curriculum/posture/* (module docstring).
+    from_weights (all_terrain.py): per term, the weight at iteration 0 instead of start x weight; scale logs 0 -> 1."""
+    it = env.common_step_counter / steps_per_iteration
+    s = ramp_scale(it, 0.0 if from_weights else start, iterations)
     for name, w in weights.items():
+        target = ramped_weight(w, from_weights.get(name, start * w), it, iterations) if from_weights else w * s
         term = env.reward_manager.get_term_cfg(name)
-        if term.weight != w * s:
-            term.weight = w * s
+        if term.weight != target:
+            term.weight = target
             env.reward_manager.set_term_cfg(name, term)
     robot = env.scene["robot"]
     hits = _t(env.scene.sensors[HEIGHT_SENSOR].data.ray_hits_w)[..., 2]

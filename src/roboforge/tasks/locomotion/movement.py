@@ -81,7 +81,7 @@ YAW_CMD_MIN = 0.2  # [CFG] yaw command above this [rad/s]: a turn, done by stepp
 HOLD_CAP_M = 1.0  # [CFG] drift stops growing here
 HOLD_YAW_M = 0.3  # [CFG] metres of drift per radian of heading drift (half the 0.66 m wheelbase [URDF])
 STEP_CAP_M = 0.15  # [CFG] most foot travel paid per step, either sign
-WHEEL_TAU_MAX = 20.0  # [URDF] B2-W wheel effort limit, N*m
+WHEEL_TAU_MAX = 20.0  # [URDF] B2-W wheel effort limit, N*m; other robots set env cfg move_wheel_tau_max
 # [CFG] robot_lab's -1.0 x 2.5. At -1.0 the crouch on the move cost 1.5/s in b2w_stairs_climb_physx at
 # 15 000 [MEAS, TensorBoard] while linear tracking paid 1.29/s and yaw tracking 0.50/s: cheaper than what
 # it bought. x2.5 prices the same crouch at 3.75/s, above what linear tracking pays. The standing scale
@@ -191,6 +191,19 @@ def side_step_track(s: Steps, *, r_body: torch.Tensor, contact: torch.Tensor, li
     return torch.where(land, along, torch.zeros_like(along))
 
 
+def wheel_joints(joint_names, wheel_joint_names=None) -> list[str]:
+    """The wheel joints, one per leg in WHEELS order: from the task's wheel_joint_names (generic tasks) or
+    robot_lab's B2-W naming (<leg>_foot_joint)."""
+    pool = list(wheel_joint_names) if wheel_joint_names else [f"{w}_foot_joint" for w in WHEELS]
+    out = []
+    for w in WHEELS:
+        m = [n for n in pool if n.startswith(f"{w}_") and n in joint_names]
+        if len(m) != 1:
+            raise ValueError(f"wheel joint of leg {w}: {len(m)} candidates ({m})")
+        out.append(m[0])
+    return out
+
+
 def wheel_spin_spread(spin: torch.Tensor) -> torch.Tensor:
     """(N,) sum over wheels of |spin - mean spin|: zero when all four roll alike."""
     return (spin - spin.mean(dim=1, keepdim=True)).abs().sum(dim=1)
@@ -241,11 +254,13 @@ class MoveState:
 
     def __init__(self, env, command_name: str = "base_velocity"):
         robot = env.scene["robot"]
-        feet = [f"{w}_foot" for w in WHEELS]
+        # the task's wheel links and joints (robot_lab's B2-W: *_foot, *_foot_joint; generic tasks: the package's)
+        feet = C.wheel_bodies(robot.body_names, getattr(env.cfg, "foot_link_name", ".*_foot"))
         self.command_name = command_name
         self.body_ids = robot.find_bodies(feet, preserve_order=True)[0]
         names = list(robot.joint_names)
-        self.wheel_j = [names.index(f"{w}_foot_joint") for w in WHEELS]
+        self.wheel_j = [names.index(n) for n in wheel_joints(names, getattr(env.cfg, "wheel_joint_names", None))]
+        self.wheel_tau_max = float(getattr(env.cfg, "move_wheel_tau_max", WHEEL_TAU_MAX))
         self.hip_j = [j for j, n in enumerate(names) if n.endswith("_hip_joint")]
         n, dev = env.num_envs, env.device
         self.hold = Hold.zeros(n, dev)
@@ -305,7 +320,7 @@ class MoveState:
         v_w = _t(bv if bv is not None else robot.data.body_link_lin_vel_w)[:, self.body_ids]
         self.scrub = scrub((v_w * axle).sum(-1), contact)
         tau = _t(robot.data.applied_torque)[:, self.wheel_j]
-        self.effort = (tau / WHEEL_TAU_MAX).pow(2).sum(dim=1)
+        self.effort = (tau / self.wheel_tau_max).pow(2).sum(dim=1)
         self._log_behaviour(env, cl, cmd, root_p)
 
     def _log_behaviour(self, env, cl, cmd, root_p) -> None:

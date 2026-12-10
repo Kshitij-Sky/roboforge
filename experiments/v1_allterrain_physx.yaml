@@ -1,0 +1,26 @@
+# v1 all-terrain: six moves with a stepping yaw, stairs without the splay, warm-started from
+# v1_stairs_pose_ramp_physx model_4900 (Sky 2026-12-10: "all six movements ... with proper leg behaviour" as
+# b2w_move_physx, diagonal lifting for yaw with the legs placed slightly outward; "the stair climbing behaviour without
+# splitting the legs"; start: "Ramp model_4900"). model_4900 climbs 2.6-3.0 m/min on up flights at terrain level 4.8
+# and holds the height; Sky: the strafe needs no correction. Its faults, measured (scripts/leg_probe.py, experiments
+# tracker): the legs on the higher steps splay 0.3-0.6 rad on flights while the body pitches only 30-49% of the slope;
+# yaw by skid-steer; 0.5-1.4 m of travel after a stop on a flight; moves trained on stairs only (backward 0.48,
+# strafe 0.38 of the command). Task AllTerrain (tasks/locomotion/all_terrain.py), four changes, each its own term:
+#   A the all-terrain grid (a quarter each of flat, rough, stairs up, stairs down; the same 0.15-0.25 m risers)
+#   B b2w_move_physx's stepping-yaw set (wheel-spin spread, sideways drag, steps round the base, diagonal lifts and
+#     air time on every tile, hips free while turning)
+#   C move_hold (distance from where the command stopped, charged every second, 1 s to brake) in place of
+#     stand_still_motion
+#   D the hips priced under forward / backward / stand (hip_straight, ramped 0 -> -2 over 1500 iterations) and pitch
+#     free on stairs tiles up to 45 deg, so the high legs need not shorten
+# Stop rule (Sky's, as for the ramp run): climbing on up flights under 2.0 m/min for 300 iterations after the first
+# 1000 -> stop and report. Read-outs: scripts/leg_probe.py against model_4900's numbers; Curriculum/behaviour/*,
+# Curriculum/moves/*, Curriculum/climb/*, Curriculum/posture/*. Same envs and seed as the ramp run.
+description: v1 all-terrain, six moves with stepping yaw, hold at zero command, hips priced and pitch free on stairs; warm start from v1_stairs_pose_ramp model_4900, PhysX
+task: RoboForge-Velocity-AllTerrain-v1_wheeled_quad-v0
+physics: ovphysx
+num_envs: 4096
+max_iterations: 4000
+seed: 42
+init_from: v1_stairs_pose_ramp_physx/20261209-221753:4900
+overrides: {}
