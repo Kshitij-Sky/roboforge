@@ -5,77 +5,45 @@ linked sub-trackers. **Update protocol:** when you finish a task, tick it in its
 update its row in the status board here and add a line to the Done log. All three go in the
 same commit.
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-17
 
 ---
 
 ## Snapshot
 
-**Where we are:** the training stack and experiment tools run on the laptop; the robot
-description pipeline (P1) has started.
-- Isaac Lab 3.0.0 + robot_lab 3.0.0 are pinned as submodules; both physics engines train
-  Windows-native.
-- Benchmarks (our own 52-min, 1 500-iteration B2-W run; robot_lab ships no checkpoints):
-  - Flat ground trains at 49k steps/s sustained, rough at ~26k (4096 envs, ≤ 3.2 GB VRAM).
-    Heat is the limit (87 °C, −12%).
-  - Forward speed tracks to the real rated 4.17 m/s in sim. *Correction: the earlier "tops out
-    at 1.8 m/s" was a reset artifact, retracted 2026-11-13.* Turning in place is never learned on Newton.
-  - On PhysX the same policy drives at ~20–25% of the command. Lead: the wheel collision is a
-    mesh that the converter turns into a convex hull (G2.3).
-- PhysX trains (2 000-iteration B2-W flat run, 2026-12-04) and learns to turn in place; with the same
-  config Newton never does (B4). Stairs move to PhysX (`b2w_stairs_physx`).
-- **Yaw is solved by training on PhysX** (Sky 2026-12-04: the stairs policy "yaws perfectly").
-- The PhysX stairs run (10 000) drives but backs off when a riser stops a wheel (Sky). robot_lab's B2-W
-  rewards pay nothing for lifting a leg. The stair-stepping run (10 000) came out worse: legs keep
-  rising and falling, and it slips (Sky). Too many changes at once since `b2w_stairs_mu1`, so next was
-  robot_lab's task on a stairs-only grid (risers 0.10–0.40 m); it still backs off (Sky). The diagonal
-  stair-climb rewards (`b2w_stairs_climb_physx`) took the curriculum level from 0.27 to ~6.5 by
-  iteration 2000 `[MEAS]` and climb with the diagonal alternation (Sky). Stopped at 15309: very low
-  pose; climbing loads the rear thigh at 54–60% of peak RMS and uses 3.1–3.5 kW of leg power
-  `[MEAS, torque_probe]`. In playback it climbs risers 0.3–0.7 of the range but will not descend
-  (turns round to climb), rolls down a slope with no command, crouches on any command and yaws on a
-  tilted, splayed wheel (Sky). The movement fine-tune (`b2w_move_physx`, 3000 iterations on half
-  flat, half rough) fixed that: diagonal-stepping yaw, wheel yaw gone, pose holds (Sky); wheel-yaw
-  penalties −82%, yaw tracking 0.61 → 0.90 of 1.5, plateau from ~17300 `[MEAS]`. It lost climbing
-  (barely difficulty 0.3), the right side-step is weaker than the left and the rear legs sometimes
-  stay splayed after a turn (Sky). Sky picked `model_17300` (stepping yaw, even side-steps, still
-  ~difficulty 0.3 stairs). It turns at 6 rad/s when a 1 rad/s yaw command is held, because training
-  only ever used heading control `[MEAS, gait_probe]`. The all-terrain fine-tune
-  (`b2w_allterrain_physx`) was stopped at 20,100: its held yaw rates made it forget the yaw (Sky,
-  19.9k playback). Its run folder is in the Recycle Bin (Sky). The v1 task
-  (Move run's yaw, climb and descent pay capped at the commanded speed) trained from scratch
-  overnight (`b2w_allterrain_scratch_physx/20261206-192723`) and was stopped by Sky at ~6,200. It was stuck from 1000: the robots
-  right themselves only to just under the hard upright gate on the movement penalties (−g_z 0.70) and stay
-  tilted ~50° `[MEAS, probe]`. v2 takes the gate off the penalties
-  (Sky: pays and latches keep it) and trains from scratch as `b2w_allterrain_scratch_physx_v2`:
-  it stood upright, drove and turned, and was stopped at 5500 by Sky. Playback (Sky): no stair climbing;
-  5500 drags a rear leg turning, 4000 yaws better. My "stairs broke out" read was wrong: under one riser
-  climbed per episode `[MEAS]`; the curriculum row is not climbing. Folder in the Recycle Bin (Sky).
-  Split into two tasks, ready to train: flat + rough (`b2w_flatrough_physx`: 10 x 10 grid, 1 tile in 5
-  flat and scattered, the rough field's top rising 0.04 -> 0.24 m by row, bump spacing per tile) and stairs only (`b2w_stairsonly_physx`: tall stairs, one
-  riser per staircase, v2's climb settings). Both trained 10 000 iterations (2026-12-08). Sky: a success for what
-  they were taught, the terrains too extreme (risers to 0.40 m `[MEAS]`). B2-W experiments closed (D-015); next
-  is v1.
-- P1: motor catalog (P1.1), robot packages + `rf check` (P1.2) and `rf build` + generic tasks (P1.3)
-  done. `rf inspect` (P1.4) built; waiting on Sky's visual check.
-- Stairs tasks ready to train (blind and height-scan actor) on a 10 × 20 tile grid, 70% stairs.
-- Isaac Lab 3.1 is not released yet (branch only); we stay on 3.0.0 until it is tagged and
-  robot_lab supports it.
+**Where we are (2026-12-17):** our own v1 trains blind locomotion on PhysX; everything after
+training (actuator models, validation, deploy, sysid) is not started.
+- **Stack:** Isaac Lab 3.0.0 + robot_lab 3.0.0, pinned submodules, Windows-native on the laptop
+  (RTX 3070 Ti Laptop, 8 GB). Training engine PhysX (`ovphysx`, D-016); Newton stays for the viewer
+  and for later engine comparisons. Isaac Lab 3.1 is not released; we stay on 3.0.0.
+- **Tools:** `rf` train / resume / runs / play (Newton GL viewer, live motor torque) / eval / climb /
+  terrain / compare, robot packages with `rf check` / `rf build` / `rf inspect`, the motor catalog,
+  the robot profile, and probe scripts (experiments, scripts).
+- **B2-W reference: closed (D-015).** robot_lab's behaviour reproduced on our stack; turning in place
+  learned only on PhysX; climbing, stepping yaw and the flat + rough / stairs-only split tasks trained.
+  Details: [experiments](experiments/TRACKER.md#experiments), [benchmarks](benchmarks/TRACKER.md).
+- **v1 (parametric, M0) chain:** `v1_moves_physx` (six moves, "a perfect policy", Sky) →
+  `v1_stairsonly_physx` (climbs in a low, splayed crawl, does not stop) → pose / warm / ramp runs →
+  `v1_allterrain_physx` (climbs without the splay, keeps its height, no stepping yaw) →
+  `v1_hold_physx`, **model_7800 picked** (holds on up flights, halves the down-flight slide).
+- **Open on v1:** an action-noise runaway in the last two runs (fix before any new term, Sky's call);
+  the flat creep at zero command (0.107 m/s `[MEAS]`); the stepping yaw; the down-flight slide on
+  0.25 m risers.
+- **Direction (D-017):** every robot through the same pipeline, built up gradually from what v1 needs
+  (robots: pipeline plan S3/S4). The thermal model (P3) is set aside for now (Sky 2026-12-17).
 
 **Next actions**
 
 | # | Who | Action | Sub-tracker |
 |---|---|---|---|
-| 1 | Sky | Visually check the new `rf play` viewer and `rf eval` (commands in [experiments](experiments/TRACKER.md#workflow)); give feedback | [experiments](experiments/TRACKER.md) |
-| 2 | Sky | Say which training runs to start, if any: `b2w_flat_realrange` (B4), `go2w_flat_default` | [experiments](experiments/TRACKER.md#experiments) |
-| 3 | Sky | Add what you have seen real B2-W / Go2-W do to `benchmarks/reference_robots.yaml` → `observed_by_sky` (`[OBS]`) | [benchmarks](benchmarks/TRACKER.md) |
-| 4 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
-| 5 | Sky | Request an AWS G-instance quota (rough-terrain budgets are ~20 h locally) | [scripts](scripts/TRACKER.md#aws) |
-| 6 | — | (closed 2026-12-03: RS04 uses its datasheet torque-speed corner) | [robots](robots/TRACKER.md#motor-catalog--robotsmotorsyaml) |
-| 7 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#p1-plan--robot-package--isaac-lab-adopted-2026-11-16-master-d-014) |
-| 8 | — | (closed 2026-12-08: B2-W split tasks finished; Sky: both a success, the terrains too extreme; B2-W experiments closed, D-015; flatrough kept for rubble; stair risers now 0.15–0.25 m) | [experiments](experiments/TRACKER.md#experiments) |
-| 9 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) | [experiments](experiments/TRACKER.md#experiments) |
-| 10 | Sky | **v1 first task ready (2026-12-08):** hip and thigh now 180 N·m (RS04 × 1.5, Sky); six basic movements on a plane, `v1_moves_physx` + `b2w_moves_physx` as its reference (same task, same settings); live per-motor torque in `rf play`. `v1_moves_physx` trained to 6000 (Sky's go) and plateaued: every move tracked at 0.95–0.99 of command, unwanted yaw ~9°/s left, no resume; Sky's playback: "a perfect policy"; torque readout recorded (all rms under continuous, FR abduction hottest at 52%). **`v1_stairsonly_physx` finished 10 000 on 2026-12-09 16:36 (run `20261208-233954`, 16.9 h). Sky's playback: climbs, but in a low, splayed crawl once moving and does not stop at zero command (probe: body 0.16 m lower and hips 0.6 rad out when moving; 0.3 m/s drift at zero command); fix proposed as `v1_stairs_pose_physx` (six moves, body height, hip splay, stand-still motion), blind actor kept (Sky); from scratch it held the posture but never found climbing, stopped at 2000 on Sky's instruction; warm start from v1_stairsonly model_1900 at full posture weights gave up climbing by 2400 (stopped); `v1_stairs_pose_ramp_physx` (same start, height and hip-splay weights ramped in) climbed and held the height but, at 4900 (stopped at 4971 by a Windows update), splays the legs on the higher steps of a flight, yaws by skid-steer and creeps after a stop on a flight (Sky's playback, leg probe); `v1_allterrain_physx` (from its model_4900: all-terrain grid, b2w_move's stepping-yaw and hold terms, hips priced, pitch free on stairs) ran to 7011, when a power cut stopped it. Sky's playback of model_7000: climbs with no splay and keeps its height, but has no yaw, and at zero command tilted on a staircase it goes down the flight. Stop probe: it holds on 26.6° flights and goes to the bottom on 33.7° / 39.8° ones. `v1_hold_physx` (from model_7000: a penalty on motion at zero command, released past a steady 40° tilt) stopped at 9067 after an action-noise runaway; **model_7800 picked**: holds on 33.7 / 39.8° up flights (0.30 / 0.35 m, was 1.2 / 2.1 m back down), down-flight slide halved, no descent falls; the flat creep is barely reduced (0.107 m/s). The noise runaway also started in model_7000's run; fix it before the next term (Sky's call). v1_stairsonly:** b2w_stairsonly_physx's 23 reward terms and grid on v1, risers 0.15–0.25 m, the front-pitched stair stance as the default pose (front wheels lead the body by 0.100 m, was 0.045 m). Rows plateaued at ~6 (0.21–0.22 m risers) from 2000; climbing peaked at 8000; checkpoints to weigh 8000 / 9999 / 6000. `b2w_moves_physx` optional, on Sky's go. Robot profile (S1) done. Later: S3–S4 for the movement terms; v1's rough top | [robots](robots/TRACKER.md#v1-training-readiness-2026-12-08) |
+| 1 | Claude | Fix the action-noise runaway seen in `v1_allterrain_physx` (from 6700) and `v1_hold_physx` (from 8650); propose the fix to Sky before any new reward term | [experiments](experiments/TRACKER.md#experiments) |
+| 2 | Claude, then Sky's go | v1 next run from `v1_hold_physx` model_7800: flat creep, stepping yaw, down-flight slide | [experiments](experiments/TRACKER.md#experiments) |
+| 3 | Claude | Robot-generic task layer, step by step as v1 needs it: S3 (`WheeledQuadEnvCfg` from the profile), S4 (behaviour terms read names and limits from the profile; `movement.py` still hard-codes B2-W's `WHEEL_TAU_MAX`, `STEP_CAP_M`, `HOLD_YAW_M`) | [robots](robots/TRACKER.md#pipeline-plan-any-robot-through-our-tasks-proposal-2026-12-06) |
+| 4 | Sky | **Visually check `rf inspect`** (P1.4 gate): `uv run rf inspect v1_wheeled_quad`, then `uv run rf inspect unitree_b2w`; try the motor picker's Respawn. Headless numbers: add `--report` | [robots](robots/TRACKER.md#rf-inspect-p14) |
+| 5 | Claude | G2.3: constant-torque wheel roll test on both engines (no training needed) | [tools](tools/TRACKER.md) |
+| 6 | Sky | Request an AWS G-instance quota (a 10 000-iteration v1 stairs run takes ~17 h locally `[MEAS]`) | [scripts](scripts/TRACKER.md#aws) |
+| 7 | — | **Parked (Sky 2026-12-04): Newton yaw behaviour.** The PhysX policy on Newton turns against heavy resistance and answers keyboard commands with large opposite motions; on PhysX it is stable. Study in depth later | [benchmarks](benchmarks/TRACKER.md) |
+| 8 | — | **Set aside (Sky 2026-12-17): P3 thermal model.** v1 torque readouts already exceed continuous ratings on some joints (`v1_stairs_pose_ramp_physx` model_4900: RL wheel 105%, rear calves 77–84% `[MEAS]`); the sim still allows peak torque indefinitely | [src](src/roboforge/TRACKER.md#p3--actuator-and-sensor-models) |
 
 ## Status board
 
@@ -84,12 +52,12 @@ description pipeline (P1) has started.
 | Phase | What | Status | Gates | Sub-tracker |
 |---|---|---|---|---|
 | P0 | Toolchain + machine qualification (local vs AWS) | 🟨 | G0.1 ✅ · G0.2 🟨 (time) · G0.3 ✅ · G0.4–G0.5 ⬜ | [scripts/](scripts/TRACKER.md) |
-| E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 implemented; stairs terrain awaiting Sky's visual check | — | [experiments/](experiments/TRACKER.md) |
+| E | Experiment workflow: `rf` train / runs / play (native viewer) / eval / compare; stairs tasks | 🟨 in daily use; extended as experiments need it | — | [experiments/](experiments/TRACKER.md) |
 | B | Benchmarks: existing robots on this machine vs the real machines | 🟨 | B0 ✅ · B1 ✅ · B2 ✅ · B3 🟨 · B4 🟨 · B5 🟨 | [benchmarks/](benchmarks/TRACKER.md) |
 | P1 | Robot package → Isaac Lab: parametric ✅ · motor catalog ✅ · package + `rf check` ✅ · `rf build` ✅ · `rf inspect` 🟨 · sensors ⬜ · SolidWorks ⬜ | 🟨 | G1.1 ✅ · P1.1 ✅ · P1.2 ✅ · P1.3 ✅ · P1.4 🟨 (Sky's check) · G1.2 ⬜ · G1.3 🟨 | [robots/](robots/TRACKER.md), [tools/](tools/TRACKER.md) |
 | P2 | Model validation: conversion round-trip, RL-grade vs MBD-grade, PhysX equivalence | ⬜ | G2.1–G2.3 | [tools/](tools/TRACKER.md) |
-| P3 | Actuator + sensor models (incl. thermal) | ⬜ | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
-| P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | ⬜ | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
+| P3 | Actuator + sensor models (incl. thermal) | ⬜ set aside (Sky 2026-12-17) | G3.1–G3.3 | [src/roboforge/](src/roboforge/TRACKER.md) |
+| P4 | Blind wheeled-legged locomotion (B2-W reference → v1) | 🟨 B2-W closed; v1 training on PhysX (`v1_hold_physx`); gates not yet run | G4.1–G4.2 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P5 | Cross-engine evaluation harness | 🟨 `rf eval` speed sweep, `rf climb` stair flights | G5 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P6 | Depth perception (height-scan teacher → depth student) | ⬜ | G6 | [src/roboforge/](src/roboforge/TRACKER.md) |
 | P7 | Deploy runtime + sim-in-the-loop | ⬜ | G7.1–G7.3 | [deploy/](deploy/TRACKER.md) |
@@ -146,6 +114,15 @@ change is merged only if it wins on the benchmark protocol.
 ## Decisions
 
 Dated, newest first. A decided entry is never edited; it is superseded by a new one.
+
+- **D-017 (2026-12-17)** Direction (Sky): RoboForge moves towards supporting every robot. We started with
+  the B2-W, reproduced its RL behaviour, and now train our own v1 from its URDF. Robot-generic code is
+  built up gradually from there (robots: pipeline plan, S3/S4), not in one rewrite. The P3 thermal model is
+  set aside for now.
+- **D-016 (2026-12-17)** *Supersedes D-003's "train on `newton_mjwarp`, cross-check on `ovphysx`".*
+  Training runs on PhysX (`ovphysx`) for now, because of friction-related issues on Newton (Sky): B2-W never
+  learned to turn in place there (benchmarks B4), and every run since 2026-12-04 trained on PhysX. Newton
+  stays for the viewer and as a candidate second engine for the cross-engine rung.
 
 - **D-015 (2026-12-08)** B2-W experiments closed (Sky). Both split tasks were a success for what they
   were taught; the terrains were too extreme. `b2w_flatrough_physx` stays as it is, as the rubble and
@@ -250,6 +227,8 @@ Dated, newest first. A decided entry is never edited; it is superseded by a new 
    docstrings or the README.
 
 ## Done log
+
+- **2026-12-17** README rewritten for the current state; Snapshot, Next actions and status board brought up to date; D-016 (PhysX is the training engine) and D-017 (robot-generic direction, thermal set aside). Stale removed: ten experiment files with no surviving run or no plan (B2-W real-range, perceptive, rough-default, tall-stairs, the four all-terrain B2-W files, `v1_stairs_pose_physx`, `go2w_flat_default`) and their file tests; the never-run RealRange and Stairs-Perceptive task code; the superseded `tools/convert/` folder (experiments, src, tools).
 
 - **2026-12-11** `v1_hold_physx` stopped at 9067 (an action-noise runaway); probes pick model_7800 (holds on up flights, halves the down-flight slide) (experiments).
 

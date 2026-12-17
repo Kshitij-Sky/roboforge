@@ -1,108 +1,143 @@
 # RoboForge
 
-**A CAD-to-real reinforcement-learning pipeline for legged robots.** You bring your own robot
-design (SolidWorks, or a parametric spec). RoboForge turns it into a validated simulation
-model and trains locomotion policies on GPU, blind or with depth vision. Each policy passes a
-ladder of independent checks before it touches hardware.
+**A pipeline from your own robot design to a locomotion policy you can trust on hardware.**
+You describe a wheeled-legged robot: a parametric spec today, a SolidWorks export later.
+RoboForge turns it into an Isaac Lab simulation model, trains velocity-tracking policies with
+reinforcement learning, and measures what they actually do. It is built on Isaac Lab 3.0 and
+robot_lab.
 
-Target robots: our own **wheeled-legged quadruped** first, humanoids later, in the same repo.
+The first robot is our own wheeled quadruped, **v1**. The goal is a robot-generic pipeline: any
+wheeled quadruped, and later humanoids, through the same tasks and tools. That code is built up
+gradually, one robot at a time.
 
-> **Status:** early. The repo skeleton and the robot-description layer exist and are tested.
-> Training is not set up yet. Everything that is done, in progress, or open is in
-> **[TRACKER.md](TRACKER.md)**.
+> **Status (2026-12-17):** v1 trains on blind locomotion tasks (six basic moves, stairs, all
+> terrain, holding still at zero command) at fidelity M0, on PhysX. Actuator models, model
+> validation, deployment and system identification are not started. The live status, decisions
+> and rules are in **[TRACKER.md](TRACKER.md)**.
 
 ---
 
 ## Why this exists
 
-Good GPU simulators and RL frameworks now exist. What doesn't exist is a plug-and-play path
-from *your own CAD* to *a policy that works on your own hardware*, with enough evidence along
-the way to trust the result. Most sim-to-real failures don't come from the physics engine.
-They come from the parts every framework leaves to you:
+Good GPU simulators and RL frameworks already exist. What is missing is a plug-and-play path from
+*your own robot* to *a policy that works on your own hardware*, with enough evidence along the way
+to trust it. Most sim-to-real failures come from the parts every framework leaves to you:
 - wrong mass properties
 - an idealised actuator (no torque-speed limit, friction, latency or heating)
 - unmodelled sensor noise and delay
-- observation mismatches between training code and robot code
+- observation mismatches between the training code and the robot code
 
-RoboForge is the layer that handles those, built on established open-source tools.
+RoboForge is the layer that handles those.
 
 ## How it works
 
 ```
-SolidWorks (URDF + meshes) ──┐   robot.yaml sidecar: motors (robots/motors.yaml),
-Parametric spec (robot.yaml) ─┼─▶ collision overrides, sensors ─▶ checks ─▶ URDF → USD (auto)
-Reference robots (robot_lab) ─┘   (MJCF also generated for MuJoCo tools)   │
-                                                                            ▼
-          Isaac Lab 3.0 task ── train on Newton / MuJoCo-Warp ── re-test on PhysX
-                                                                            │
-                         ONNX policy ─▶ deploy runtime ─▶ MuJoCo CPU at 0.5 ms (sim-in-the-loop) ─▶ robot
-                                                                            │
-                                           robot logs ─▶ system identification ─▶ better model ─┘
+robot.yaml (parametric spec, or later a SolidWorks URDF)  +  robots/motors.yaml (motor catalog)
+        │
+        ▼  rf check / rf build
+robots/<robot>/build/: URDF (for Isaac Lab), MJCF (for MuJoCo tools), profile.json (names, geometry, limits)
+        │
+        ▼  Isaac Lab 3.0 converts the URDF to USD at launch
+task (robot_lab's wheeled velocity task + our behaviour terms)  ×  experiment (experiments/*.yaml)
+        │
+        ▼  rf train  (PhysX via OVPhysX, 4096 robots, RSL-RL PPO)
+run folder: checkpoints + frozen manifest  ──▶  rf play / eval / climb, probe scripts
 ```
 
-**Verification ladder.** A policy reaches hardware only after passing every rung in order:
-1. Train.
-2. Held-out randomization.
-3. A second, independent physics engine.
-4. The real deploy code against a fine-timestep simulator with latency and noise.
+Planned beyond this: an actuator and thermal model, a second-engine check, an ONNX deploy runtime
+tested against a fine-timestep MuJoCo simulator with latency and noise, and system identification
+from robot logs.
 
-**Model fidelity levels.** Every trained policy is stamped with the fidelity of the model it
-was trained on:
+**Physics engine.** Training runs on PhysX (`ovphysx`, kit-less). Newton / MuJoCo-Warp is in the
+stack too, and `rf play` and `rf inspect` use Newton's viewer, but policies trained on Newton did
+not learn to turn in place because of friction differences, so PhysX is the training engine for
+now (TRACKER D-016).
+
+**Model fidelity.** Every policy is stamped with the fidelity of the model it was trained on. Only
+M3 and above are hardware candidates.
 
 | Level | Model contents |
 |---|---|
-| M0 | Parametric |
-| M1 | CAD mass properties |
-| M2 | Weighed parts |
-| M3 | Bench-fitted actuators |
+| M0 | Parametric spec, lumped or section inertia (v1 today) |
+| M1 | SolidWorks mass properties |
+| M2 | Every link weighed |
+| M3 | Actuators fitted to bench data |
 | M4 | Whole-robot system identification |
 
-Only M3 and above are hardware candidates.
+## The v1 robot
+
+A 64.94 kg `[WB]` wheeled quadruped with Unitree joint naming
+(`{FL,FR,RL,RR}_{hip,thigh,calf,wheel}_joint`), defined in
+[`robots/v1_wheeled_quad/robot.yaml`](robots/v1_wheeled_quad/robot.yaml):
+- thigh 0.28 m and calf 0.18 m `[EST]`, wheel radius 0.100 m `[WB]`
+- hip and thigh: RobStride 04 with a 1.5:1 stage, 180 N·m peak `[EST]`
+- knee: a 300 N·m QDD actuator `[3P]`; wheels: RobStride 06 hub motors, 36 N·m peak `[3P]`
+
+Unitree's B2-W was the reference robot: we reproduced robot_lab's B2-W behaviour on our stack,
+then moved the tasks over to v1.
 
 ## Repository layout
 
 ```
-TRACKER.md            the single status document (each folder below has a linked sub-tracker)
-robots/               one folder per robot: spec + generated models (build/ is never hand-edited)
-src/roboforge/        Python package
-  model/              spec loading, parametric MJCF generator, robot contract (no Isaac Lab needed)
-  actuators/ sensors/ actuator and sensor-noise models for training
-  tasks/              Isaac Lab tasks (registered via the `isaaclab.tasks` entry point)
-  eval/               cross-engine evaluation harness
-tools/                CAD import, MJCF→USD conversion, validation gates, system identification
-deploy/               robot-side runtime (no Isaac Lab dependency)
-experiments/          experiment files (task + engine + overrides); runs land in logs/ (git-ignored)
-benchmarks/           real-robot reference values + benchmark results on our hardware
-scripts/              workspace setup, model build, training benchmark, upstream version switching
-third_party/          git submodules, pinned: Isaac Lab, robot_lab (not our code; not modified)
+TRACKER.md          the single status document; each folder has a linked sub-tracker
+robots/             one folder per robot (robot.yaml; build/ is generated, never hand-edited)
+  motors.yaml       motor catalog: datasheet motors and robot_lab presets
+src/roboforge/
+  cli.py            the `rf` command
+  model/            spec, URDF/MJCF generation, robot contract, profile, stance (no Isaac Lab import)
+  tasks/locomotion/ Isaac Lab tasks: generic.py (any robot package) and behaviour terms
+                    (moves, stair_climb, movement, pose, all_terrain, hold); stairs.py (B2-W tasks)
+  runs.py play.py evaluate.py climb_measure.py torque_record.py inspector.py terrains.py ...
+  actuators/ sensors/ eval/   placeholders for the planned actuator, sensor and evaluation work
+experiments/        one YAML per experiment (task, engine, budget, overrides, init_from)
+scripts/            setup, robot build, training benchmark, upstream switching, probe scripts
+benchmarks/         real-robot reference values and benchmark results on our hardware
+deploy/ tools/      planned: robot-side runtime; CAD import, validation and sysid tools
+third_party/        git submodules, pinned: Isaac Lab, robot_lab (never edited)
 tests/
 ```
 
+Training logs land in `logs/rsl_rl/<experiment>/<run_id>/`, which is not in git.
+
 ## Quickstart
 
-**Robot model layer.** Works today; needs only Python with `numpy`, `pyyaml`, `mujoco`:
-
-```bash
-python scripts/build_robot.py v1_wheeled_quad          # generate + contract-check the MJCF
-python scripts/build_robot.py v1_wheeled_quad --view   # inspect the standing pose in MuJoCo
-python -m pytest tests -q
-```
-
-**Training stack.** Isaac Lab 3.0 and robot_lab are pinned as git submodules in
-`third_party/`. You need Python 3.12 (uv fetches it), uv and an NVIDIA GPU (Turing or newer):
+You need an NVIDIA GPU (Turing or newer), uv, and Python 3.12 (uv fetches it). Development
+happens on Windows 11; Linux works too.
 
 ```bash
 git clone --recursive https://github.com/Kshitij-Sky/roboforge.git && cd roboforge
 bash scripts/setup_workspace.sh          # Windows: powershell -File scripts\setup_workspace.ps1
-# Windows, every new terminal:  . .\scripts\env.ps1   (uv, caches and Python live in <workspace>\.tools / .cache)
-uv run rf experiments                    # experiment files in experiments/
-uv run rf train b2w_flat_default         # train one (logs/rsl_rl/<experiment>/<run_id>/)
-uv run rf runs                           # every run: status, progress, metrics, latest eval
-uv run rf play b2w_flat_default          # watch + drive it in Newton's native viewer window
-uv run rf eval b2w_flat_default          # speed sweep vs the real robot's rated speed
-uv run python scripts/bench_training.py --task RobotLab-Isaac-Velocity-Flat-Unitree-B2W-v0   # hardware benchmark
-python scripts/upstream.py status        # pinned upstream versions; `try` tests newer ones on a branch
+# Windows, every new terminal:  . .\scripts\env.ps1   (uv, caches and Python live in the workspace)
+uv run pytest -q
 ```
+
+Robot model:
+
+```bash
+uv run rf check v1_wheeled_quad          # readiness for Isaac Lab: blockers, training gaps, fidelity gaps
+uv run rf build v1_wheeled_quad          # URDF + MJCF + profile.json into robots/v1_wheeled_quad/build/
+uv run rf inspect v1_wheeled_quad        # the converted robot standing in Newton's viewer, motor load vs rating
+uv run rf motors --robot v1_wheeled_quad # the motors behind each joint
+```
+
+Experiments and runs:
+
+```bash
+uv run rf experiments                    # experiment files
+uv run rf train v1_moves_physx --detach  # train one (runs land in logs/rsl_rl/)
+uv run rf runs                           # every run: status, progress, resume chains
+uv run rf resume <run> --iterations 2000 # continue into a new run folder
+uv run rf play <run> --envs 9            # watch and drive it (I/K, J/L, U/O); live motor torque panel
+uv run rf eval <run> --axis yaw          # speed sweep against the command
+uv run rf climb <run>                    # whole stair flights up and down, per riser height
+uv run rf terrain <experiment>           # look at an experiment's training terrain first
+```
+
+The full command list, with the probe scripts, is in
+[experiments/TRACKER.md](experiments/TRACKER.md#workflow). A run is frozen: playback and evaluation
+rebuild it from its own manifest, not from the current experiment file.
+
+Upstream versions: `python scripts/upstream.py status`; `try` tests a newer tag on its own branch.
 
 ---
 
@@ -114,14 +149,15 @@ license header is kept in the file and the project is listed here.
 | Project | Authors | License | How RoboForge uses it |
 |---|---|---|---|
 | [Isaac Lab](https://github.com/isaac-sim/IsaacLab) | The Isaac Lab Project Developers (NVIDIA et al.) | BSD-3-Clause | Training framework (v3.0); `pyproject.toml` layout adapted from its external-project template |
-| [Newton](https://github.com/newton-physics/newton) | Newton contributors; a Linux Foundation project initiated by Disney Research, Google DeepMind and NVIDIA | Apache-2.0 | GPU physics backend inside Isaac Lab |
-| [MuJoCo](https://github.com/google-deepmind/mujoco) / [MuJoCo Warp](https://github.com/google-deepmind/mujoco_warp) | Google DeepMind (MuJoCo Warp with NVIDIA) | Apache-2.0 | Physics (training via Newton; CPU reference and validation); `mujoco.sysid` for system identification |
-| [robot_lab](https://github.com/fan-ziqi/robot_lab) | Ziqi Fan and contributors | Apache-2.0 | Base library: Isaac Lab 3.0 wheeled-legged and humanoid tasks, external-project setup (dependency) |
-| [rl_sar](https://github.com/fan-ziqi/rl_sar) | Ziqi Fan and contributors | Apache-2.0 | Reference for robot-side deployment and MuJoCo sim-to-sim (planned) |
-| [quadrrl](https://github.com/lbnmahs/quadrrl) | Laban Njoroge, Manal Helal | BSD-3-Clause | Fair-Morph matched-reward benchmarking and multi-seed analysis approach (planned) |
-| [RSL-RL](https://github.com/leggedrobotics/rsl_rl) | ETH Zurich (Robotic Systems Lab) and NVIDIA | BSD-3-Clause | PPO and student-teacher distillation |
-| [mjlab](https://github.com/mujocolab/mjlab) | Kevin Zakka, Qiayuan Liao, Brent Yi, Louis Le Lay, Koushil Sreenath, Pieter Abbeel | Apache-2.0 | Fallback framework (same MJCF, same physics) |
-| [MuJoCo Playground](https://github.com/google-deepmind/mujoco_playground) / [reaf-sim](https://github.com/google-deepmind/reaf-sim) | Google DeepMind | Apache-2.0 | Design inspiration: hardware/task layer split for sim-to-real (no code used) |
+| [robot_lab](https://github.com/fan-ziqi/robot_lab) | Ziqi Fan and contributors | Apache-2.0 | Base library: wheeled-legged velocity tasks, MDP terms, PPO configs, the B2-W reference task |
+| PhysX / OVPhysX | NVIDIA | PhysX SDK BSD-3-Clause; OVPhysX under NVIDIA's terms (installed as a dependency, not redistributed) | Training physics engine (kit-less) |
+| [Newton](https://github.com/newton-physics/newton) | Newton contributors; a Linux Foundation project initiated by Disney Research, Google DeepMind and NVIDIA | Apache-2.0 | Second physics backend; GL viewer for `rf play` and `rf inspect` |
+| [MuJoCo](https://github.com/google-deepmind/mujoco) / [MuJoCo Warp](https://github.com/google-deepmind/mujoco_warp) | Google DeepMind (MuJoCo Warp with NVIDIA) | Apache-2.0 | Newton's solver; CPU model checks; planned validation and `mujoco.sysid` |
+| [RSL-RL](https://github.com/leggedrobotics/rsl_rl) | ETH Zurich (Robotic Systems Lab) and NVIDIA | BSD-3-Clause | PPO |
+| [rl_sar](https://github.com/fan-ziqi/rl_sar) | Ziqi Fan and contributors | Apache-2.0 | Reference for robot-side deployment and sim-to-sim (planned) |
+| [quadrrl](https://github.com/lbnmahs/quadrrl) | Laban Njoroge, Manal Helal | BSD-3-Clause | Fair-Morph matched-reward benchmarking idea (planned) |
+| [mjlab](https://github.com/mujocolab/mjlab) | Kevin Zakka, Qiayuan Liao, Brent Yi, Louis Le Lay, Koushil Sreenath, Pieter Abbeel | Apache-2.0 | Fallback framework |
+| [MuJoCo Playground](https://github.com/google-deepmind/mujoco_playground) / [reaf-sim](https://github.com/google-deepmind/reaf-sim) | Google DeepMind | Apache-2.0 | Design inspiration: hardware/task layer split (no code used) |
 | [legged_gym](https://github.com/leggedrobotics/legged_gym) | Nikita Rudin, ETH Zurich and NVIDIA | BSD-3-Clause | Lineage of massively parallel locomotion RL (no code used) |
 | [SolidWorks to URDF Exporter](https://github.com/ros/solidworks_urdf_exporter) | ROS community | MIT | Planned CAD export path |
 
@@ -130,7 +166,7 @@ Methods we build on:
   Robotics 2019 (actuator modelling for sim-to-real).
 - N. Rudin et al., *Learning to Walk in Minutes Using Massively Parallel Deep RL*, CoRL 2021.
 - C. Rucker & P. Wensing, *Smooth Parameterization of Rigid-Body Inertia*, IEEE RA-L 2022
-  (physically consistent inertia identification, used through `mujoco.sysid`).
+  (physically consistent inertia identification, planned through `mujoco.sysid`).
 
 ## License
 

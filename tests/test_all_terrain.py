@@ -85,14 +85,6 @@ def test_all_terrain_task_is_the_move_task_plus_stairs_with_the_climb_fixes():
     assert vars(ours.actions).keys() == vars(move.actions).keys()
 
 
-def test_all_terrain_experiment_fine_tunes_movement_17300():
-    from roboforge import runs
-
-    exp = runs.load_experiment("b2w_allterrain_physx")
-    assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v0"
-    assert exp.init_from == "b2w_move_physx/20261206-091342:17300"
-
-
 def test_all_terrain_v1_is_v0_with_the_move_runs_yaw():
     pytest.importorskip("robot_lab.assets.unitree")
     from roboforge.tasks.locomotion import stairs as S
@@ -118,14 +110,6 @@ def test_all_terrain_v1_is_v0_with_the_move_runs_yaw():
     assert v1.climb_intended_heading and v1.move_hold_settle_s == v0.move_hold_settle_s
 
 
-def test_all_terrain_v1_experiment_starts_again_from_17300():
-    from roboforge import runs
-
-    exp = runs.load_experiment("b2w_allterrain_v1_physx")
-    assert exp.task == "RoboForge-Velocity-AllTerrain-B2W-v1"
-    assert exp.init_from == "b2w_move_physx/20261206-091342:17300"
-
-
 def test_speed_cap_pays_in_full_up_to_the_command_and_no_more_per_second_above():
     from roboforge.tasks.locomotion import stair_climb as C
 
@@ -147,14 +131,6 @@ def test_speed_cap_is_on_in_v1_only():
     assert not getattr(S.B2WStairsClimbEnvCfg(), "climb_speed_cap", False)
 
 
-def test_scratch_experiment_is_v1_from_nothing():
-    from roboforge import runs
-
-    exp, ft = runs.load_experiment("b2w_allterrain_scratch_physx"), runs.load_experiment("b2w_allterrain_v1_physx")
-    assert exp.task == ft.task and not exp.init_from
-    assert (exp.physics, exp.num_envs, exp.seed) == (ft.physics, ft.num_envs, ft.seed)
-
-
 def test_v2_is_v1_with_the_upright_gate_off_the_penalties():
     pytest.importorskip("robot_lab.assets.unitree")
     from roboforge.tasks.locomotion import stairs as S
@@ -165,14 +141,6 @@ def test_v2_is_v1_with_the_upright_gate_off_the_penalties():
     assert terms(v1) == terms(v2)
     assert v1.commands.base_velocity == v2.commands.base_velocity
     assert v1.scene.terrain.terrain_generator == v2.scene.terrain.terrain_generator
-
-
-def test_scratch_v2_experiment_is_the_scratch_run_on_v2():
-    from roboforge import runs
-
-    v1, v2 = runs.load_experiment("b2w_allterrain_scratch_physx"), runs.load_experiment("b2w_allterrain_scratch_physx_v2")
-    assert v2.task == "RoboForge-Velocity-AllTerrain-B2W-v2" and not v2.init_from
-    assert (v2.physics, v2.num_envs, v2.seed, v2.max_iterations) == (v1.physics, v1.num_envs, v1.seed, v1.max_iterations)
 
 
 def test_penalty_gate_applies_penalties_to_upright_robots_only_when_on():

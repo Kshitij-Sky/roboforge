@@ -95,16 +95,6 @@ def test_stairs_pose_task_registered_for_v1_only():
     assert "RoboForge-Velocity-StairsPose-unitree_b2w-v0" not in gym.registry
 
 
-def test_v1_stairs_pose_experiment_runs_like_v1_stairs_only():
-    from roboforge import runs
-
-    new, old = runs.load_experiment("v1_stairs_pose_physx"), runs.load_experiment("v1_stairsonly_physx")
-    assert new.task == "RoboForge-Velocity-StairsPose-v1_wheeled_quad-v0"
-    for f in ("physics", "num_envs", "max_iterations", "seed", "overrides"):
-        assert getattr(new, f) == getattr(old, f)
-    assert not new.init_from  # from scratch
-
-
 def test_ramp_scale_rises_linearly_then_holds_and_is_one_without_a_ramp():
     P = pytest.importorskip("roboforge.tasks.locomotion.pose", exc_type=ImportError)
     assert [P.ramp_scale(i, 0.0, 4000) for i in (0, 1000, 4000, 6000)] == pytest.approx([0.0, 0.25, 1.0, 1.0])

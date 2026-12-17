@@ -6,7 +6,7 @@ logs into better models.
 | Folder | Phase | Status |
 |---|---|---|
 | `cad_import/` | P1.6 — SolidWorks URDF + STL + sidecar → robot package (master D-014 superseded the canonical-MJCF plan) | ⬜ |
-| `convert/` | ~~P1 — MJCF → USD via Isaac Lab `MjcfConverter`~~ superseded by D-014: training converts the URDF (`rf build`) | — |
+| ~~`convert/`~~ | Removed 2026-12-17: superseded by D-014 (training converts the URDF at launch, `rf build`) | — |
 | `validate/` | P2 — gate scripts G1.2, G1.3, G2.1–G2.3 | ⬜ |
 | `sysid/` | P8 — `mujoco.sysid` wrappers: logs → spec parameters | ⬜ |
 
@@ -45,4 +45,5 @@ logs into better models.
 
 ## Done
 
+- 2026-12-17 Empty `convert/` folder removed (superseded by D-014).
 - 2026-11-12 Folders created. The contract checker (G1.1) lives in `src/roboforge/model/contract.py` and is done.

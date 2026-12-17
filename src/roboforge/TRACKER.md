@@ -8,7 +8,7 @@ Lab; everything else may.
 | `model/` | P1 source A: spec, parametric MJCF, robot contract | ✅ (M0) |
 | `actuators/` | P3 | ⬜ |
 | `sensors/` | P3 / P6 | ⬜ |
-| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks (blind, perceptive, front-reach stance 2026-12-04); generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3) and `-Moves-` (six basic movements on a plane, `moves.py`, 2026-12-08); robot_lab's contact friction on Newton (`terrains.robot_lab_friction`, 2026-12-04) |
+| `tasks/locomotion/` | P4 / P6 | 🟨 stairs tasks (blind, front-reach stance 2026-12-04); generic `RoboForge-Velocity-{Flat,Rough}-<robot>-v0` (P1.3) and `-Moves-` (six basic movements on a plane, `moves.py`, 2026-12-08); robot_lab's contact friction on Newton (`terrains.robot_lab_friction`, 2026-12-04) |
 | `cli.py` `runs.py` `play.py` `evaluate.py` `climb_measure.py` `isaac_session.py` | `rf` experiment tool: train/runs/play/eval/climb/compare | 🟨 implemented; awaiting Sky's visual check |
 | `torque_record.py` | `rf play` "Motor torque" panel: per motor now / mean / RMS / peak / asked, limit, continuous, clip %; saved to `<run>/eval/` | 🟨 2026-12-08, smoke-tested headless on both robots; the panel awaits Sky's look |
 | `eval/` | P5 | 🟨 speed sweep in `evaluate.py`; stair flights per riser in `climb_measure.py` (`rf climb`); scenario suite later |
@@ -81,6 +81,8 @@ the master tracker.
 - [ ] Run robot_lab's G1 velocity task through our robot folder, contract and eval harness. Proves nothing in `model/`, `eval/` or `deploy/` is quadruped-locked.
 
 ## Done
+
+- 2026-12-17 Removed never-run task code: `real_range.py` (`RoboForge-Velocity-Flat-B2W-RealRange-v0`) and `B2WStairsPerceptiveEnvCfg` (`RoboForge-Velocity-Stairs-B2W-Perceptive-v0`). A perceptive actor comes back through P6 on the generic tasks.
 
 - 2026-12-11 v1 zero-command hold (Sky): `tasks/locomotion/hold.py` (`hold_motion`: base speed + 0.3 m × yaw rate at zero command, upright-gated; released after 2 s at a body tilt of 40° or more, the first 0.1 m/s free; `Curriculum/hold/*` read-outs; pure `motion_excess`, `hold_bins`, `hold_rates` tested). `generic.py` AllTerrainHold (AllTerrain + hold.apply, posture at full weight, no ramp), registered for v1. `movement.py`: `tilt_timer`; `hold_step(release=...)` lets the anchor follow; MoveState reads `move_hold_free_tilt_deg` / `move_hold_free_after_s` (off by default: AllTerrain and B2-W unchanged). `scripts/stop_probe.py` (stop mid-flight: travel, dz, pitch, height, hold torque, per-term rewards) and `scripts/creep_probe.py` (zero command on a plane: speed, wheel targets and torque, leg offsets). Tests: 208.
 
