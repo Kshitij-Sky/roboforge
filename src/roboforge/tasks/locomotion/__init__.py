@@ -7,18 +7,7 @@ roboforge.compat has run would break physics=ovphysx (see compat.py).
 
 import gymnasium as gym
 
-gym.register(
-    id="RoboForge-Velocity-Flat-B2W-RealRange-v0",
-    entry_point="isaaclab.envs:ManagerBasedRLEnv",
-    disable_env_checker=True,
-    kwargs={
-        "env_cfg_entry_point": f"{__name__}.real_range:B2WFlatRealRangeEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{__name__}.real_range:B2WFlatRealRangePPORunnerCfg",
-    },
-)
-
 for _id, _cfg in (("RoboForge-Velocity-Stairs-B2W-v0", "B2WStairsEnvCfg"),
-                  ("RoboForge-Velocity-Stairs-B2W-Perceptive-v0", "B2WStairsPerceptiveEnvCfg"),
                   ("RoboForge-Velocity-Stairs-B2W-Reach-v0", "B2WStairsReachEnvCfg"),
                   ("RoboForge-Velocity-Stairs-B2W-Step-v0", "B2WStairsStepEnvCfg"),
                   ("RoboForge-Velocity-StairsTall-B2W-v0", "B2WStairsTallEnvCfg"),
